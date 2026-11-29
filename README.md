@@ -96,3 +96,8 @@ All keys can be remapped: Settings → Keys.
 ## Multiplayer
 
 By default ("Server: auto") the game finds opponents by itself through free public MQTT brokers — nothing to set up. "Find a game worldwide" shows the list of all open games. You
+
+
+## Build without Steam
+
+The `res/` folder already contains all converted maps, models, sounds and UI files, so `start.bat` / `python build.py` **does not need Steam or a Counter-Strike installation** — you can just run the build and copy `CS16_E52.sisx` to the Nokia. If `res/` is incomplete, the builder accepts **any** folder containing `cstrike/` and `valve/` (`python build.py "path"`), or searches the whole system automatically. The saved path is stored in `_cache/game_path.txt` / `_cache/gamedir`.

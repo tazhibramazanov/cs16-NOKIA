@@ -81,7 +81,11 @@ def material(name):
     return MATS.get(n[:12].lower(), 0)
 
 def convert(mapname, outpath, log=print):
-    d = open(f'{ROOT}/cstrike/maps/{mapname}.bsp', 'rb').read()
+    path = f'{ROOT}/cstrike/maps/{mapname}.bsp'
+    if not os.path.exists(path) and mapname == 'cs_mansion':
+        alt = f'{ROOT}/cstrike/maps/cs_assault.bsp'
+        if os.path.exists(alt): path = alt
+    d = open(path, 'rb').read()
     L = lumps(d)
     def lump(i): return L[i][0], L[i][1]
     ents = parse_ents(d[L[0][0]:L[0][0] + L[0][1]].decode('latin1'))

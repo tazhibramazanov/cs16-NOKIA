@@ -58,6 +58,10 @@ def write(areas,places,out):
     open(out,'wb').write(b); return len(b)
 if __name__=='__main__':
     for m in sys.argv[2:]:
-        ver,places,areas,p,n=load(GAME + f'/cstrike/maps/{m}.nav')
+        navfile = GAME + f'/cstrike/maps/{m}.nav'
+        if not _os.path.exists(navfile) and m == 'cs_mansion':
+            alt = GAME + '/cstrike/maps/cs_assault.nav'
+            if _os.path.exists(alt): navfile = alt
+        ver,places,areas,p,n=load(navfile)
         print(m,'ver',ver,'areas',len(areas),'places',places[:30],'consumed',p,'of',n)
         print(write(areas,places,f'{sys.argv[1]}/{m}.nv'))

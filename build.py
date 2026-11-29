@@ -2,8 +2,9 @@
 """
 CS 1.6 — Nokia E52 Edition: сборка одной командой.
 
-    python build.py                    — найдёт CS 1.6 сам (Steam, рядом с проектом или поиском по всем дискам)
-    python build.py "D:\\Games\\CS 1.6"  — или укажите папку, где лежат cstrike и valve
+    python build.py                    — соберёт игру из готовых res/ (Steam и CS не нужны)
+    python build.py "D:\\Games\\CS 1.6"  — если resources нет: укажите ЛЮБУЮ папку с cstrike и valve
+                                         (Steam, пиратка, портативка — без разницы; иначе поиск по всем дискам)
 
 Всё, чего не хватает (numpy, Pillow, Java, компилятор, ProGuard, библиотеки телефона), скачивается само.
 Готовые файлы появятся на рабочем столе в папке «КС 1.6 НОКИЯ»: CS16_E52.sisx, CS16_E52.jar (+ .jad), CS16_E52_PC.exe.
@@ -171,8 +172,13 @@ def build_tools():
 
 # ------------------------------------------------------------------ 4. the game files
 def is_game(d):
-    return d and os.path.isdir(os.path.join(d, 'cstrike', 'maps')) and os.path.isdir(os.path.join(d, 'valve')) \
-        and all(os.path.exists(os.path.join(d, 'cstrike', 'maps', m + '.bsp')) for m in MAPS)
+    r"""Папка игры — это ЛЮБАЯ папка с cstrike\maps и valve (Steam, пиратка, портативка).
+Не требуем наличия всех карт: cs_mansion и другие могут отсутствовать — конвертер подставит запасную."""
+    if not d or not os.path.isdir(os.path.join(d, 'cstrike', 'maps')) or not os.path.isdir(os.path.join(d, 'valve')):
+        return False
+    maps = os.path.join(d, 'cstrike', 'maps')
+    return os.path.exists(os.path.join(maps, 'de_dust2.bsp')) \
+        or sum(os.path.exists(os.path.join(maps, m + '.bsp')) for m in MAPS) >= 3
 
 
 def steam_dirs():
@@ -263,7 +269,11 @@ def find_game(arg):
     step(4, 'Папка с Counter-Strike 1.6')
     saved = os.path.join(CACHE, 'game_path.txt')
     cands = [arg, os.environ.get('CS16_GAME')]
-    if os.path.exists(saved): cands.append(open(saved, encoding='utf-8').read().strip())
+    for fn in ('game_path.txt', 'gamedir', 'gamedir.txt', 'game.txt'):
+        f = os.path.join(CACHE, fn)
+        if os.path.isfile(f):
+            try: cands.append(open(f, encoding='utf-8', errors='replace').read().strip().strip('"'))
+            except OSError: pass
     cands += [ROOT, os.path.dirname(ROOT)]
     cands += [os.path.join(ROOT, n) for n in ('cs16', 'CS 1.6', 'Counter-Strike 1.6', 'Half-Life', 'game')]
     cands += steam_dirs()
@@ -282,6 +292,7 @@ def find_game(arg):
     say('  найдена: ' + game)
     os.makedirs(CACHE, exist_ok=True)
     with open(saved, 'w', encoding='utf-8') as f: f.write(game)
+    with open(os.path.join(CACHE, 'gamedir'), 'w', encoding='utf-8') as f: f.write(game)
     return game
 
 
@@ -303,7 +314,13 @@ def desktop():
 
 # ------------------------------------------------------------------ 5. convert
 def convert(game):
-    step(5, 'Перевожу карты, модели, звуки и интерфейс в формат телефона (несколько минут)')
+    if assets_ready():
+        say('  Ресурсы уже готовы в res/ — Steam и папка CS не нужны, собираем игру.')
+        return
+    if not game:
+        fail('В res/ не хватает готовых ресурсов, а папка CS 1.6 не найдена.\n'
+             'Запустите: python build.py "путь\\к\\папке_с_cstrike_и_valve"')
+    step(5, 'Перевожу карты, модели, звуки и интерфейс в формат телефона (неолько минут)')
     mark = os.path.join(RES, '.converted')
     env = dict(os.environ, CS16_GAME=game, PYTHONIOENCODING='utf-8')
     snd_job = ('звуки', ['conv/conv_snd.py', 'res/snd'])
@@ -338,6 +355,19 @@ def check_sounds():
     n = sound_count()
     say('  звуков стрельбы и игроков: %d' % n)
     if n < 20: fail('звуки игры не перевелись (найдено %d). Проверьте, что в папке игры есть cstrike\\sound\\weapons' % n)
+
+
+def assets_ready():
+    """Всё уже сконвертировано: игра не зависит от Steam и от папки CS вообще."""
+    if not os.path.isdir(RES):
+        return False
+    need = []
+    for m in MAPS:
+        need += [m + '.cse', m + '.nv']
+    need += ['f1.fnt', 'f2.fnt', 'hud.bin', 'mdltex.bin', 'icon.png', 'pl_ct.m3', 'pl_t.m3', 'ui_bg.png']
+    if not all(os.path.isfile(os.path.join(RES, n)) for n in need):
+        return False
+    return sound_count() >= 20
 
 
 # ------------------------------------------------------------------ 6. build
@@ -524,7 +554,11 @@ def main():
     python_libs()
     jdk = find_jdk()
     build_tools()
-    game = find_game(arg)
+    if assets_ready():
+        say('  Готовые ресурсы найдены в res/ — поиск Steam/CS пропущен.')
+        game = None
+    else:
+        game = find_game(arg)
     convert(game)
     step(6, 'Сборка')
     os.makedirs(BUILD, exist_ok=True)

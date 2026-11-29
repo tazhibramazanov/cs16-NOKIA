@@ -5,11 +5,7 @@ build/
 __pycache__/
 *.class
 # файлы оригинальной игры и всё, что из них делают конвертеры
-res/*
-!res/icon.png
-!res/f1.fnt
-!res/f2.fnt
-!res/README.md
+# res/ contains ready converted resources: keep them (the game builds without Steam)
 cstrike/
 valve/
 # личный ключ подписи .sisx — у каждого свой, создаётся при сборке
