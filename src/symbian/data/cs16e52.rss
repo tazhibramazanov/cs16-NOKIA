@@ -7,6 +7,7 @@
 #include <avkon.hrh>
 #include <avkon.rh>
 #include <avkon.rsg>
+#include <appinfo.rh>
 #include "Cs16.hrh"
 
 RESOURCE RSS_SIGNATURE
@@ -45,5 +46,18 @@ RESOURCE MENU_PANE R_CS16_MENU_MAIN
             command = EAknSoftkeyExit;
             txt = "Exit";
             }
+        };
+    }
+
+/* Имя приложения в меню S60: без него App Arc не показывает значок. */
+RESOURCE LOCALISABLE_APP_INFO R_CS16_LOCALISABLE_APP_INFO
+    {
+    short_caption = "CS 1.6 E52";
+    caption_and_icon =
+    CAPTION_AND_ICON_INFO
+        {
+        caption = "CS 1.6 E52";
+        number_of_icons = 0;
+        icon_file = "";
         };
     }

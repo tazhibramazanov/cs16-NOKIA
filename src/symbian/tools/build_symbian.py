@@ -122,7 +122,7 @@ def find_tool(executable, sdk, override=None):
 
 
 # ------------------------------------------------------------------ пакет
-def make_resolved_pkg(template, destination, assets_dir):
+def make_resolved_pkg(template, destination, assets_dir, sdk=None):
     """Заменяет относительный путь к данным абсолютным и убирает комментарии."""
     with open(template, encoding='utf-8-sig', errors='replace') as handle:
         lines = handle.read().splitlines()
@@ -140,10 +140,26 @@ def make_resolved_pkg(template, destination, assets_dir):
 
     relative = os.path.relpath(DEFAULT_ASSETS, DATA).replace('/', '\\')
     old = '"%s\\-"' % relative
-    new = '"%s\\-"' % os.path.abspath(assets_dir).replace('/', '\\')
     if old not in text:
         raise RuntimeError('в %s не найдена строка подключения папки данных' % os.path.basename(template))
-    text = text.replace(old, new)
+    # makesis не умеет упаковывать папку целиком: перечисляем каждый файл явно.
+    # Все ресурсы игры (карты, модели, звуки, шрифты) должны попасть в !:\data\cs16\.
+    entries = []
+    for base, _dirs, files in os.walk(assets_dir):
+        for name in sorted(files):
+            src = os.path.join(base, name)
+            rel = os.path.relpath(src, assets_dir).replace('/', '\\')
+            entries.append('"%s" - "!:\\data\\cs16\\%s"' % (src, rel))
+    if not entries:
+        raise RuntimeError('в %s нет файлов данных' % assets_dir)
+    kept_lines = [ln for ln in text.splitlines() if old not in ln]
+    text = '\n'.join(kept_lines + entries) + '\n'
+    say('  [symbian] в пакет данных включено файлов: %d' % len(entries))
+
+    # makesis не подставляет переменные окружения — раскрываем $(EPOCROOT) сами
+    if sdk:
+        _root = sdk.rstrip('\\/') + '\\'
+        text = re.sub(r'\$\(EPOCROOT\)', lambda m: _root, text, flags=re.IGNORECASE)
     resolved = os.path.join(destination, 'CS16_E52_generated.pkg')
     with open(resolved, 'w', encoding='utf-8', errors='replace', newline='\n') as handle:
         handle.write(text)
@@ -244,18 +260,39 @@ def main(argv=None):
 
     try:
         certificate, key = prepare_certificate(args.cert, args.key, output)
-        resolved_pkg = make_resolved_pkg(args.pkg, output, assets)
+        resolved_pkg = make_resolved_pkg(args.pkg, output, assets, sdk)
 
         epoc = epoc_dir(sdk)
         env = dict(os.environ)
-        env['EPOCROOT'] = sdk + os.sep          # инструменты Symbian требуют завершающий слеш
+        # perl-утилиты Symbian требуют EPOCROOT без буквы диска: \S60\devices\...\
+        _ep_drive, _ep_rest = os.path.splitdrive(os.path.abspath(sdk))
+        _ep_root = ('\\' + _ep_rest.strip('\\/')).replace('/', '\\')
+        if not _ep_root.endswith('\\'):
+            _ep_root += '\\'
+        env['EPOCROOT'] = _ep_root
         env['EPOC32'] = epoc
-        env['PATH'] = os.path.join(epoc, 'tools') + os.pathsep + env.get('PATH', '')
+        _path_parts = []
+        for _sub in (os.path.join('gcc', 'bin'), 'tools'):
+            _d = os.path.join(epoc, _sub)
+            if os.path.isdir(_d):
+                _path_parts.append(_d)
+        for _extra in (r'C:\Program Files (x86)\CSL Arm Toolchain\bin',
+                       r'C:\Program Files\CSL Arm Toolchain\bin'):
+            if os.path.isdir(_extra):
+                _path_parts.append(_extra)
+        # убрать из PATH чужие утилиты Symbian (мешают bldmake искать cpp.exe)
+        _old_parts = [x for x in env.get('PATH', '').split(os.pathsep) if x]
+        _skip = ('common files' + os.sep + 'symbian').lower()
+        _path_parts += [x for x in _old_parts if _skip not in x.lower().replace('/', os.sep)]
+        env['PATH'] = os.pathsep.join(_path_parts)
         env['PYTHONIOENCODING'] = 'utf-8'
 
         say('[symbian] Шаг 2: bldmake + abld (GCCE, urel)')
+        # abld.pl требует первым аргументом путь к bldinf-папке в форме \path\group\
         execute([tools['bldmake'], 'bldfiles'], GROUP, env)
-        execute([tools['abld']] + list(args.abld_args), GROUP, env)
+        _drive, _rest = os.path.splitdrive(os.path.abspath(GROUP))
+        bldinf = '\\' + _rest.strip('\\/').replace('/', '\\') + '\\'
+        execute([tools['abld'], bldinf] + list(args.abld_args), GROUP, env)
 
         built_exe = os.path.join(epoc, 'release', 'gcce', 'urel', TARGET + '.exe')
         if not os.path.isfile(built_exe):

@@ -120,6 +120,13 @@ public final class Bot {
     boolean go(int area) {
         int a = myArea();
         path = g.nav.path(a, area, null);
+        if (path == null && g.nav.n > 0 && a >= 0) {
+            // Цель недостижима (разные зоны навигации) — не стоим, идём к любой достижимой точке
+            for (int t = 0; t < 16 && path == null; t++) {
+                int cand = (int) (g.rf() * g.nav.n) % g.nav.n;
+                if (cand != a) path = g.nav.path(a, cand, null);
+            }
+        }
         pi = 0; goal = area;
         repathAt = g.time + 6;
         return path != null;
@@ -228,6 +235,22 @@ public final class Bot {
                     float dx = tx - p.ox, dy = ty - p.oy;
                     if (dx * dx + dy * dy < 24 * 24) pi++;
                 }
+                // Проверка стены/перил между ботом и следующей точкой пути.
+                // Если 직접 идти нельзя — скользим вдоль поверхности и прыгаем только через низкое препятствие.
+                float vx = tx - p.ox, vy = ty - p.oy;
+                float vlen = (float) Math.sqrt(vx * vx + vy * vy);
+                if (vlen > 1) {
+                    float step = Math.min(vlen, 40f);
+                    g.m.trace(1, p.ox, p.oy, p.oz - 30, p.ox + vx / vlen * step, p.oy + vy / vlen * step, p.oz - 30);
+                    if (g.m.rFrac < 0.99f && !g.m.rStartSolid) {
+                        float wallZ = g.m.rEz - (p.oz - (p.ducked ? 18 : 36));
+                        if (wallZ > 0 && wallZ < 40 && p.onGround) p.bJump = true;
+                        float wx = g.m.rNx, wy = g.m.rNy;
+                        if (wx * wx + wy * wy < 0.01f) { wx = -vy / vlen; wy = vx / vlen; }
+                        tx = p.ox + (-wy) * 70 + vx / vlen * 20;
+                        ty = p.oy + wx * 70 + vy / vlen * 20;
+                    }
+                }
                 moveYaw = Game.atan2(ty - p.oy, tx - p.ox);
                 moving = true;
             }
@@ -294,9 +317,17 @@ public final class Bot {
             float mdx = p.ox - lastX, mdy = p.oy - lastY;
             if (mdx * mdx + mdy * mdy < 12 * dt * dt * 400) {
                 stuckT += dt;
-                if (stuckT > 0.7f && p.onGround && g.time > nextUnstuck) { p.bJump = true; nextUnstuck = g.time + 0.8f; strafe = -strafe; }
-                if (stuckT > 1.0f) p.smove += strafe * 300;
-                if (stuckT > 2.2f) { path = null; stuckT = 0; repathAt = g.time; }
+                if (stuckT > 0.35f && p.onGround && g.time > nextUnstuck) { p.bJump = true; nextUnstuck = g.time + 0.5f; strafe = -strafe; }
+                if (stuckT > 0.6f) p.smove += strafe * 420;
+                if (stuckT > 1.6f) {
+                    stuckT = 0; path = null;
+                    int a = myArea();
+                    for (int t = 0; t < 24; t++) {
+                        int cand = (int) (g.rf() * nav.n) % nav.n;
+                        if (cand != a && cand != goal && nav.path(a, cand, null) != null) { go(cand); break; }
+                    }
+                    repathAt = g.time + 2.5f;
+                }
             } else stuckT = Math.max(0, stuckT - dt);
         } else if (!fighting) { p.fmove = 0; p.smove = 0; stuckT = 0; }
         lastX = p.ox; lastY = p.oy;
@@ -391,23 +422,30 @@ public final class Bot {
                     if (term.alive && go(nav.find(term.ox, term.oy, term.oz - 36))) { repathAt = g.time + 1.5f; return; }
                 }
             }
+            if (wanderGoal()) return;
         }
-        if (g.mode == 4) {   // hostage rescue: escort hostages to the CT zone (or fetch one)
+        if (g.mode == 4) {   // hostage rescue
             leader = null; holdHereUntil = 0;
-            float tx = g.rescueX, ty = g.rescueY, tz = g.rescueZ;
-            boolean escort = false;
-            for (int h = 0; h < g.MAXH; h++) {
-                if (g.hAlive[h] && !g.hRescued[h] && g.hFollow[h] >= 0 && g.hFollow[h] < g.pl.length && g.pl[g.hFollow[h]] == p) { escort = true; break; }
-            }
-            if (!escort) {
-                float bd = 1e12f;
+            if (p.team == 1) {   // terrorists guard the hostages and hunt CTs
+                if (wanderGoal()) return;
+            } else {             // CTs fetch and escort hostages
+                float tx = g.rescueX, ty = g.rescueY, tz = g.rescueZ;
+                boolean escort = false;
                 for (int h = 0; h < g.MAXH; h++) {
-                    if (!g.hAlive[h] || g.hRescued[h] || g.hFollow[h] >= 0) continue;
-                    float dx = g.hX[h] - p.ox, dy = g.hY[h] - p.oy, d = dx * dx + dy * dy;
-                    if (d < bd) { bd = d; tx = g.hX[h]; ty = g.hY[h]; tz = g.hZ[h]; }
+                    if (g.hAlive[h] && !g.hRescued[h] && g.hFollow[h] >= 0 && g.hFollow[h] < g.pl.length && g.pl[g.hFollow[h]] == p) { escort = true; break; }
                 }
+                if (!escort) {
+                    float bd = 1e12f;
+                    for (int h = 0; h < g.MAXH; h++) {
+                        if (!g.hAlive[h] || g.hRescued[h] || g.hFollow[h] >= 0) continue;
+                        float dx = g.hX[h] - p.ox, dy = g.hY[h] - p.oy, d = dx * dx + dy * dy;
+                        if (d < bd) { bd = d; tx = g.hX[h]; ty = g.hY[h]; tz = g.hZ[h]; }
+                    }
+                    if (bd > 1e11f) { if (wanderGoal()) return; }   // all hostages taken
+                }
+                if (go(nav.find(tx, ty, tz - 36))) { repathAt = g.time + 2; return; }
             }
-            if (go(nav.find(tx, ty, tz - 36))) { repathAt = g.time + 2; return; }
+            if (wanderGoal()) return;
         }
         if (leader != null && leader.alive && g.time < followUntil && task != 3 && !(p.c4 && !g.bombPlanted && false)) {
             float dx = leader.ox - p.ox, dy = leader.oy - p.oy;

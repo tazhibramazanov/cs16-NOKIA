@@ -21,7 +21,8 @@ enum TCs16ResourceId
     R_CS16_MENUBAR = 0x2600,
     R_CS16_MENU_MAIN,
     R_CS16_MENU_OPTIONS,
-    R_CS16_CBA
+    R_CS16_CBA,
+    R_CS16_LOCALISABLE_APP_INFO
     };
 
 #endif /* CS16_HRH */

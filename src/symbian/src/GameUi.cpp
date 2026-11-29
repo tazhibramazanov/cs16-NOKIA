@@ -174,6 +174,8 @@ struct TUiState
     TInt iCreateFreeze;
     TInt iCreateMoney;
     TBool iCreateFriendlyFire;
+    TInt iCreateMode;
+    TBool iCreateModeSet;
     TInt iBuySelection;
     TInt iTabFocus;
     TInt iEditing;
@@ -698,6 +700,8 @@ void EnsureUi(CGame& aGame)
     gUi.iCreateFreeze = aGame.iFreezeSeconds;
     gUi.iCreateMoney = aGame.iStartMoney;
     gUi.iCreateFriendlyFire = aGame.iFriendlyFire;
+    gUi.iCreateMode = aGame.iMode;
+    gUi.iCreateModeSet = EFalse;
     gUi.iBuySelection = 0;
     gUi.iTabFocus = EFalse;
     gUi.iBindCapture = -1;
@@ -840,6 +844,7 @@ void BuildMenuItems(CGame& aGame)
         break;
 
     case EMenuCreate:
+        AppendLocal(line, 351, language); AppendModeName(line, gUi.iCreateMode, language); AddMenuItem(line, ETrue); line.Zero();
         AppendLocal(line, 343, language); AppendMapName(line, gUi.iCreateMap); AddMenuItem(line, ETrue); line.Zero();
         AppendLocal(line, 295, language); AppendLocal(line, gUi.iCreateTeam == 1 ? 276 : gUi.iCreateTeam == 2 ? 352 : 142, language); AddMenuItem(line, ETrue); line.Zero();
         AppendLocal(line, 141, language); AppendDiffName(line, aGame.iDifficulty, language); AddMenuItem(line, ETrue); line.Zero();
@@ -1937,6 +1942,9 @@ void ResetCreate(CGame& aGame)
     gUi.iCreateFreeze = aGame.iFreezeSeconds;
     gUi.iCreateMoney = aGame.iStartMoney;
     gUi.iCreateFriendlyFire = aGame.iFriendlyFire;
+    gUi.iCreateMode = aGame.iMode;
+    gUi.iCreateModeSet = EFalse;
+    aGame.iModeExplicit = EFalse;
     }
 
 void ApplyCreate(CGame& aGame)
@@ -1944,7 +1952,9 @@ void ApplyCreate(CGame& aGame)
     CommitSettings(aGame);
     aGame.iStartMoney = gUi.iCreateMoney;
     const TInt map = Clamp(gUi.iCreateMap, 0, 10);
-    if (aGame.iMode == 0 && (map == 7 || map == 8 || map == 9 || map == 10)) aGame.iMode = 4;
+    aGame.iMode = gUi.iCreateMode;
+    aGame.iModeExplicit = gUi.iCreateModeSet;
+    if (aGame.iMode == 0 && !aGame.iModeExplicit && (map == 7 || map == 8 || map == 9 || map == 10)) aGame.iMode = 4;
     const TInt team = gUi.iCreateTeam == 3 ? 1 + (aGame.iRandom.Next() & 1) : gUi.iCreateTeam;
     aGame.StartMatch(map, team);
     }
@@ -2279,42 +2289,46 @@ TBool CGame::ChangeOption(TInt aDirection)
     case EMenuCreate:
         switch (iMenuSelection)
             {
-        case 0: gUi.iCreateMap = (gUi.iCreateMap + 11 + aDirection) % 11; return ETrue;
-        case 1: gUi.iCreateTeam = ((gUi.iCreateTeam - 1 + 3 + aDirection) % 3) + 1; return ETrue;
-        case 2: iDifficulty = (iDifficulty + 4 + aDirection) % 4; return ETrue;
-        case 3:
+        case 0:
+            gUi.iCreateMode = (gUi.iCreateMode + 5 + aDirection) % 5;
+            gUi.iCreateModeSet = ETrue;
+            return ETrue;
+        case 1: gUi.iCreateMap = (gUi.iCreateMap + 11 + aDirection) % 11; return ETrue;
+        case 2: gUi.iCreateTeam = ((gUi.iCreateTeam - 1 + 3 + aDirection) % 3) + 1; return ETrue;
+        case 3: iDifficulty = (iDifficulty + 4 + aDirection) % 4; return ETrue;
+        case 4:
             gUi.iCreateBots += aDirection;
             if (gUi.iCreateBots > 9) gUi.iCreateBots = 1;
             if (gUi.iCreateBots < 1) gUi.iCreateBots = 9;
             return ETrue;
-        case 4:
+        case 5:
             iMaxRounds += aDirection * 3;
             if (iMaxRounds > 30) iMaxRounds = 3;
             if (iMaxRounds < 3) iMaxRounds = 30;
             return ETrue;
-        case 5:
+        case 6:
             gUi.iCreateRoundTime += aDirection * 15;
             if (gUi.iCreateRoundTime > 300) gUi.iCreateRoundTime = 60;
             if (gUi.iCreateRoundTime < 60) gUi.iCreateRoundTime = 300;
             return ETrue;
-        case 6:
+        case 7:
             gUi.iCreateBuyTime += aDirection * 15;
             if (gUi.iCreateBuyTime > 90) gUi.iCreateBuyTime = 15;
             if (gUi.iCreateBuyTime < 15) gUi.iCreateBuyTime = 90;
             return ETrue;
-        case 7:
+        case 8:
             gUi.iCreateFreeze += aDirection;
             if (gUi.iCreateFreeze > 10) gUi.iCreateFreeze = 0;
             if (gUi.iCreateFreeze < 0) gUi.iCreateFreeze = 10;
             return ETrue;
-        case 8:
+        case 9:
             gUi.iCreateMoney += aDirection * (gUi.iCreateMoney >= 4000 ? 1000 : 400);
             if (gUi.iCreateMoney > 16000) gUi.iCreateMoney = 800;
             if (gUi.iCreateMoney < 800) gUi.iCreateMoney = 16000;
             if (gUi.iCreateMoney > 4000 && gUi.iCreateMoney % 1000 != 0)
                 gUi.iCreateMoney = (gUi.iCreateMoney / 1000) * 1000;
             return ETrue;
-        case 9: gUi.iCreateFriendlyFire = !gUi.iCreateFriendlyFire; return ETrue;
+        case 10: gUi.iCreateFriendlyFire = !gUi.iCreateFriendlyFire; return ETrue;
             }
         return EFalse;
     case EMenuGraphics:
@@ -2480,7 +2494,7 @@ void CGame::MenuKey(TInt aAction)
     if ((left || right) && ChangeOption(left ? -1 : 1)) return;
     if (aAction != EActionSelect && aAction != EActionFire) return;
     if (iMenu != EMenuCreate && iMenu != EMenuBinds ||
-        iMenu == EMenuCreate && iMenuSelection < 10)
+        iMenu == EMenuCreate && iMenuSelection < 11)
         if (ChangeOption(1)) return;
     const TInt selection = iMenuSelection;
     switch (iMenu)
@@ -2499,7 +2513,7 @@ void CGame::MenuKey(TInt aAction)
         iMenuSelection = 0;
         break;
     case EMenuMain:
-        if (selection == 0) { ResetCreate(*this); iMenu = EMenuCreate; iMenuSelection = 10; }
+        if (selection == 0) { ResetCreate(*this); iMenu = EMenuCreate; iMenuSelection = 11; }
         else if (selection == 1) { iMenu = EMenuMultiplayer; iMenuSelection = 0; }
         else if (selection == 2) OpenOptions(*this, EMenuMain);
         else { CommitSettings(*this); iState = EStateEnd; }
@@ -2578,8 +2592,8 @@ void CGame::MenuKey(TInt aAction)
         ReleaseCapture(*this);
         break;
     case EMenuCreate:
-        if (selection == 11) { CommitSettings(*this); iMenu = EMenuMain; iMenuSelection = 0; }
-        else if (selection == 10) ApplyCreate(*this);
+        if (selection == 12) { CommitSettings(*this); iMenu = EMenuMain; iMenuSelection = 0; }
+        else if (selection == 11) ApplyCreate(*this);
         break;
     case EMenuTeam:
         if (selection == 3) { iMenu = EMenuPause; iMenuSelection = 1; break; }

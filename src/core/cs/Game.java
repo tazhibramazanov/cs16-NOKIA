@@ -82,8 +82,9 @@ public final class Game {
     public boolean firstRunDone; public boolean pc; public int winScale = 3;
     // "create server" settings
     public int cMap = 0, cTeam = 3, cBots = 9, cRoundTime = 135, cBuyTime = 45, cFreeze = 3, cMoney = 800; public boolean cFF = false;
+    public int cMode = 0; boolean cModeSet = false;   // режим одиночной игры выбирается в меню
     /** "Новая игра" always opens with factory settings (nothing is remembered from the last match) */
-    void resetCreate() { cMap = 0; cTeam = 3; cBots = 9; cRoundTime = 135; cBuyTime = 45; cFreeze = 3; cMoney = 800; cFF = false; maxRounds = 15; difficulty = 1; }
+    void resetCreate() { cMap = 0; cTeam = 3; cBots = 9; cRoundTime = 135; cBuyTime = 45; cFreeze = 3; cMoney = 800; cFF = false; maxRounds = 15; difficulty = 1; cModeSet = false; }
     float buyTimeS = 45, freezeS = 3; int startMoney = 800; boolean friendlyFire;
     // ---- multiplayer and game modes
     public MP mp; public int mode;   // 0 bomb, 1 deathmatch, 2 zombie, 3 terminator, 4 hostage rescue
@@ -231,9 +232,11 @@ public final class Game {
             for (int h = 0; h < MAXH; h++) {
                 int k = (h * 3 + 1) % nT;
                 hX[h] = spawnT[k*4]; hY[h] = spawnT[k*4+1]; hZ[h] = spawnT[k*4+2] + 1;
+                if (nav != null && nav.n > 0) { int a = nav.find(hX[h], hY[h], hZ[h] - 36); hX[h] = nav.cx[a]; hY[h] = nav.cy[a]; hZ[h] = nav.cz[a]; }
                 hAlive[h] = true; hRescued[h] = false; hFollow[h] = -1;
             }
             rescueX = spawnCT[0]; rescueY = spawnCT[1]; rescueZ = spawnCT[2] + 1;
+            if (nav != null && nav.n > 0) { int a = nav.find(rescueX, rescueY, rescueZ - 36); rescueX = nav.cx[a]; rescueY = nav.cy[a]; rescueZ = nav.cz[a]; }
             centerAll("Rescue the hostages and bring them to the CT zone!", 4, 0x60FF60);
         }
     }
@@ -271,7 +274,7 @@ public final class Game {
             for (int i = 0; i < pl.length; i++) {
                 Player p = pl[i]; if (!p.alive || p.team != 2) continue;
                 if (p.isBot || (p.bUse && !p.usePrev)) {
-                    int best = -1; float bd = 90f * 90f;
+                    int best = -1; float pr = p.isBot ? 140f : 90f; float bd = pr * pr;
                     for (int h = 0; h < MAXH; h++) {
                         if (!hAlive[h] || hRescued[h] || hFollow[h] >= 0) continue;
                         float dx = hX[h] - p.ox, dy = hY[h] - p.oy, d = dx * dx + dy * dy;
@@ -287,7 +290,7 @@ public final class Game {
                     Player p = pl[f];
                     float dx = p.ox - hX[h], dy = p.oy - hY[h], d = (float) Math.sqrt(dx * dx + dy * dy);
                     if (d > 40) {
-                        float st = 90 * dt / (d + 0.001f);
+                        float st = 260 * dt / (d + 0.001f);
                         float nx = hX[h] + dx * st, ny = hY[h] + dy * st;
                         m.trace(0, hX[h], hY[h], hZ[h] + 10, nx, ny, hZ[h] + 10);
                         if (m.rFrac >= 0.99f) { hX[h] = nx; hY[h] = ny; }
@@ -859,7 +862,7 @@ public final class Game {
             }
             case M_CREATE: {
                 int tot = cBots + 1, mine = (tot + 1) / 2;
-                return new String[]{"Карта: " + MAPS[cMap], "Команда: " + (cTeam == 1 ? "Террористы" : cTeam == 2 ? "Спецназ" : "Автовыбор"),
+                return new String[]{"Режим: " + MP.MODEN[cMode], "Карта: " + MAPS[cMap], "Команда: " + (cTeam == 1 ? "Террористы" : cTeam == 2 ? "Спецназ" : "Автовыбор"),
                         "Сложность ботов: " + diffName(), "Ботов: " + cBots + " (" + mine + " на " + (tot - mine) + ")", "Раундов в матче: " + maxRounds,
                         "Время раунда: " + mmss(cRoundTime), "Время закупки: " + cBuyTime + " с", "Фризтайм: " + cFreeze + " с",
                         "Стартовые деньги: $" + cMoney, "Огонь по своим: " + onoff(cFF), "Начать", "Отмена"};
@@ -933,16 +936,17 @@ public final class Game {
                 return false;
             case M_CREATE:
                 switch (menuSel) {
-                    case 0: cMap = (cMap + MAPS.length + dir) % MAPS.length; return true;
-                    case 1: cTeam = (cTeam + 2 + dir) % 3 + 1; return true;
-                    case 2: difficulty = (difficulty + 4 + dir) % 4; return true;
-                    case 3: cBots += dir; if (cBots > 9) cBots = 1; if (cBots < 1) cBots = 9; return true;
-                    case 4: maxRounds += dir * 3; if (maxRounds > 30) maxRounds = 3; if (maxRounds < 3) maxRounds = 30; return true;
-                    case 5: cRoundTime += dir * 15; if (cRoundTime > 300) cRoundTime = 60; if (cRoundTime < 60) cRoundTime = 300; return true;
-                    case 6: cBuyTime += dir * 15; if (cBuyTime > 90) cBuyTime = 15; if (cBuyTime < 15) cBuyTime = 90; return true;
-                    case 7: cFreeze += dir; if (cFreeze > 10) cFreeze = 0; if (cFreeze < 0) cFreeze = 10; return true;
-                    case 8: cMoney += dir * (cMoney >= 4000 ? 1000 : 400); if (cMoney > 16000) cMoney = 800; if (cMoney < 800) cMoney = 16000; if (cMoney > 4000 && cMoney % 1000 != 0) cMoney = (cMoney / 1000) * 1000; return true;
-                    case 9: cFF = !cFF; return true;
+                    case 0: cMode = (cMode + 5 + dir) % 5; cModeSet = true; return true;
+                    case 1: cMap = (cMap + MAPS.length + dir) % MAPS.length; return true;
+                    case 2: cTeam = (cTeam + 2 + dir) % 3 + 1; return true;
+                    case 3: difficulty = (difficulty + 4 + dir) % 4; return true;
+                    case 4: cBots += dir; if (cBots > 9) cBots = 1; if (cBots < 1) cBots = 9; return true;
+                    case 5: maxRounds += dir * 3; if (maxRounds > 30) maxRounds = 3; if (maxRounds < 3) maxRounds = 30; return true;
+                    case 6: cRoundTime += dir * 15; if (cRoundTime > 300) cRoundTime = 60; if (cRoundTime < 60) cRoundTime = 300; return true;
+                    case 7: cBuyTime += dir * 15; if (cBuyTime > 90) cBuyTime = 15; if (cBuyTime < 15) cBuyTime = 90; return true;
+                    case 8: cFreeze += dir; if (cFreeze > 10) cFreeze = 0; if (cFreeze < 0) cFreeze = 10; return true;
+                    case 9: cMoney += dir * (cMoney >= 4000 ? 1000 : 400); if (cMoney > 16000) cMoney = 800; if (cMoney < 800) cMoney = 16000; if (cMoney > 4000 && cMoney % 1000 != 0) cMoney = (cMoney / 1000) * 1000; return true;
+                    case 10: cFF = !cFF; return true;
                 }
                 return false;
             case M_GFX:
@@ -1035,7 +1039,7 @@ public final class Game {
         if ((left || right) && changeOpt(left ? -1 : 1)) { uiRoll(); return; }
         if (a != A_SELECT && a != A_FIRE) return;
         uiClick();
-        if (menu != M_CREATE && menu != M_BINDS || menu == M_CREATE && menuSel < 10) if (changeOpt(1)) return;
+        if (menu != M_CREATE && menu != M_BINDS || menu == M_CREATE && menuSel < 11) if (changeOpt(1)) return;
         switch (menu) {
             case M_FIRST1:
                 if (pc) pcMouse = menuSel == 0; else { layout = menuSel; bPhone.phoneDefaults(layout); }
@@ -1043,7 +1047,7 @@ public final class Game {
             case M_FIRST2:
                 setQuality(menuSel); firstRunDone = true; saveSettings(); menu = M_MAIN; menuSel = 0; break;
             case M_MAIN:
-                if (menuSel == 0) { resetCreate(); menu = M_CREATE; menuSel = 10; }
+                if (menuSel == 0) { resetCreate(); menu = M_CREATE; menuSel = 11; }
                 else if (menuSel == 1) openMP();
                 else if (menuSel == 2) openOptions(M_MAIN);
                 else { saveSettings(); Sys.s.quit(); }
@@ -1084,8 +1088,8 @@ public final class Game {
                 mpCancel();
                 break;
             case M_CREATE:
-                if (menuSel == 11) { saveSettings(); menu = M_MAIN; menuSel = 0; break; }
-                if (menuSel == 10) { saveSettings(); mode = 0; startMatch(cMap, cTeam == 3 ? 1 + (rnd.nextInt() & 1) : cTeam); }
+                if (menuSel == 12) { saveSettings(); menu = M_MAIN; menuSel = 0; break; }
+                if (menuSel == 11) { saveSettings(); mode = cMode; startMatch(cMap, cTeam == 3 ? 1 + (rnd.nextInt() & 1) : cTeam); }
                 break;
             case M_TEAM:
                 if (menuSel == 3) { menu = M_PAUSE; menuSel = 1; break; }
@@ -1194,7 +1198,7 @@ public final class Game {
 
     void doLoad() throws IOException {
         mapName = MAPS[mapIdx];
-        if (mode == 0 && (mapName.equals("cs_italy") || mapName.equals("cs_office") || mapName.equals("cs_assault") || mapName.equals("cs_mansion"))) mode = 4;
+        if (mode == 0 && !cModeSet && (mp == null || mp.host) && (mapName.equals("cs_italy") || mapName.equals("cs_office") || mapName.equals("cs_assault") || mapName.equals("cs_mansion"))) mode = 4;
         m = null; nav = null; r.m = null;
         for (int i = 0; i < vws.length; i++) vws[i] = null;
         System.gc();

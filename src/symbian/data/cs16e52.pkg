@@ -5,9 +5,11 @@
 ;
 &EN,RU
 #{"CS 1.6 E52","CS 1.6 E52"},(0x2003C516),1,1,0,TYPE=SA
+%{"CS16","CS16"}
+:"CS16 E52"
 
 ; S60 3rd Edition Feature Pack 2 (Series60ProductID)
-(0x101F7961),0,0,0,{"Series60ProductID"}
+(0x101F7961),0,0,0,{"Series60ProductID","Series60ProductID"}
 
 "$(EPOCROOT)Epoc32\release\gcce\urel\cs16e52.exe" - "!:\sys\bin\cs16e52.exe"
 "$(EPOCROOT)Epoc32\data\z\resource\apps\cs16e52.rsc" - "!:\resource\apps\cs16e52.rsc"

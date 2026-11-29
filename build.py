@@ -562,9 +562,11 @@ def main():
     try:
         cur = os.path.join(BUILD, 'CS16_E52.sisx')
         need = (not os.path.isfile(cur)) or (os.path.getsize(cur) > 6000000)
-        if need:
+        # Свежесобранный нативный SISX имеет приоритет, даже если он больше 6 МБ
+        # (теперь в него входят все карты, модели и звуки).
+        if need and not native_sisx:
             for fb in [os.path.join(BUILD,'symbian','CS16_E52.sisx'), r'C:\CS16_NOKIA_SRC\build\symbian\CS16_E52.sisx', r'C:\Users\pc\Desktop\CS16_NOKIA\CS16_E52.sisx']:
-                if os.path.isfile(fb) and os.path.getsize(fb) < 7000000:
+                if os.path.isfile(fb) and os.path.getsize(fb) < 25000000:
                     shutil.copy(fb, cur)
                     say('  Fallback: using native CS16_E52.sisx from %s' % fb)
                     break

@@ -440,6 +440,7 @@ public:
     TBool iInfected;
     TReal32 iInfectAt;
     TInt iMode;              /* 0 bomb, 1 deathmatch, 2 zombie, 3 terminator, 4 hostage */
+    TBool iModeExplicit;     /* режим выбран вручную — не автозаменять на заложников */
     /* Terminator mode */
     TReal32 iTermCircleX, iTermCircleY, iTermCircleZ;
     TBool iTermCircleActive;
