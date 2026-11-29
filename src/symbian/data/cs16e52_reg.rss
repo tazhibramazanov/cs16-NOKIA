@@ -10,7 +10,7 @@
 #include "Cs16.hrh"
 
 UID2 KUidAppRegistrationResourceFile
-UID3 0x2003C516
+UID3 0xA0003C51
 
 RESOURCE APP_REGISTRATION_INFO
     {

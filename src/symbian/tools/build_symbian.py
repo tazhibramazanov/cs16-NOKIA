@@ -41,7 +41,7 @@ DEFAULT_PKG = os.path.join(DATA, 'cs16e52.pkg')
 DEFAULT_CERT = os.path.join(ROOT, 'cert', 'cs16e52_cert.pem')
 DEFAULT_KEY = os.path.join(ROOT, 'cert', 'cs16e52_key.pem')
 TARGET = 'cs16e52'
-UID3 = '0x2003C516'
+UID3 = '0xA0003C51'
 PACKAGE = 'CS16_E52.sisx'
 
 sys.path.insert(0, HERE)

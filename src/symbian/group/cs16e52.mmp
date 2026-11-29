@@ -5,7 +5,7 @@
 
 TARGET          cs16e52.exe
 TARGETTYPE      exe
-UID             0x2003C516
+UID             0x100039CE 0xA0003C51   /* UID2 (standard app) + UID3 (this app) */
 
 /* РўРѕР»СЊРєРѕ РїРѕР»СЊР·РѕРІР°С‚РµР»СЊСЃРєРёРµ capabilities: РїР°РєРµС‚ РјРѕР¶РЅРѕ РїРѕРґРїРёСЃР°С‚СЊ СЃРІРѕРёРј РєР»СЋС‡РѕРј. */
 CAPABILITY      LocalServices NetworkServices ReadUserData WriteUserData UserEnvironment

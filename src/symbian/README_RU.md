@@ -85,7 +85,7 @@ signsis CS16_E52.sis CS16_E52.sisx cs16e52_cert.der cs16e52_key.pem
 
 Флаги компилятора заданы в `group/cs16e52.mmp`:
 `-O3 -march=armv6 -mtune=arm1136j-s -fno-exceptions -fno-rtti`.
-Цель — `cs16e52.exe` (UID `0x2003C516`), установщик — `CS16_E52.sisx`.
+Цель — `cs16e52.exe` (UID `0xA0003C51`), установщик — `CS16_E52.sisx`.
 
 ## 4. Установка на телефон
 

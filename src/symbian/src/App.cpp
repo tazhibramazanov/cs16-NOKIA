@@ -31,7 +31,7 @@ static CApaApplication* NewApplication();
 
 /* --------------------------------------------------------------- app ----- */
 
-TUid CGameApplication::AppDllUid() const { return TUid::Uid(0x2003C516); }
+TUid CGameApplication::AppDllUid() const { return TUid::Uid(0xA0003C51); }
 
 CApaDocument* CGameApplication::CreateDocumentL()
     {
