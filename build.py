@@ -541,6 +541,12 @@ def export_github():
                 shutil.copy2(srcp, dstp)
             except Exception as e:
                 pass
+    # launcher/stub.exe нужен для сборки .exe из CS16_PC.jar — он единственный
+    # .exe, который должен попасть в экспорт (иначе start.bat даст только два .jar).
+    stub = os.path.join(ROOT, 'launcher', 'stub.exe')
+    if os.path.isfile(stub):
+        os.makedirs(os.path.join(dest, 'launcher'), exist_ok=True)
+        shutil.copy2(stub, os.path.join(dest, 'launcher', 'stub.exe'))
     say('Exported clean repo to: ' + dest)
     if WIN:
         try:
