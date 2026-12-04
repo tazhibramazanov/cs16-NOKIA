@@ -5,7 +5,7 @@ import java.util.Random;
 
 public final class Game {
     public static Game g;
-    public static final String VERSION = "1.1";
+    public static final String VERSION = "1.3";
     // actions
     public static final int A_FWD = 1, A_BACK = 2, A_TURNL = 4, A_TURNR = 8, A_STRL = 16, A_STRR = 32, A_LOOKU = 64, A_LOOKD = 128,
             A_FIRE = 256, A_JUMP = 512, A_DUCK = 1024, A_RELOAD = 2048, A_USE = 4096, A_NEXTW = 8192, A_ALT = 16384, A_BUY = 32768,
