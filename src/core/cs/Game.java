@@ -82,7 +82,8 @@ public final class Game {
     public boolean firstRunDone; public boolean pc; public int winScale = 3;
     // "create server" settings
     public int cMap = 0, cTeam = 3, cBots = 9, cRoundTime = 135, cBuyTime = 45, cFreeze = 3, cMoney = 800; public boolean cFF = false;
-    public int cMode = 0; boolean cModeSet = false;   // режим одиночной игры выбирается в меню
+    public int cMode = 0; boolean cModeSet = false; int hCount = 4;
+    boolean conOpen; String conText = "";
     /** "Новая игра" always opens with factory settings (nothing is remembered from the last match) */
     void resetCreate() { cMap = 0; cTeam = 3; cBots = 9; cRoundTime = 135; cBuyTime = 45; cFreeze = 3; cMoney = 800; cFF = false; maxRounds = 15; difficulty = 1; cModeSet = false; }
     float buyTimeS = 45, freezeS = 3; int startMoney = 800; boolean friendlyFire;
@@ -91,7 +92,7 @@ public final class Game {
     // ---- Terminator / Hostage Rescue state
     boolean termCircleActive; float termX, termY, termZ;
     int terminatorIdx = -1, termClass; float disguiseTimer, disguiseCooldown; boolean isDisguised;
-    static final int MAXH = 4;
+    static final int MAXH = 6;
     float[] hX = new float[MAXH], hY = new float[MAXH], hZ = new float[MAXH];
     boolean[] hAlive = new boolean[MAXH], hRescued = new boolean[MAXH]; int[] hFollow = new int[MAXH];
     float rescueX, rescueY, rescueZ;
@@ -204,7 +205,7 @@ public final class Game {
     void modesNewRound() {
         terminatorIdx = -1; termClass = 0; termCircleActive = (mode == 3);
         disguiseTimer = 0; disguiseCooldown = 0; isDisguised = false;
-        for (int h = 0; h < MAXH; h++) { hAlive[h] = false; hRescued[h] = false; hFollow[h] = -1; }
+        for (int h = 0; h < hCount; h++) { hAlive[h] = false; hRescued[h] = false; hFollow[h] = -1; }
         if (mode == 3) {
             termX = 0; termY = 0; termZ = 0;
             int bestArea = -1; float bestD = -1;
@@ -229,7 +230,7 @@ public final class Game {
         }
         if (mode == 4 && spawnT != null && spawnCT != null && spawnT.length >= 4 && spawnCT.length >= 4) {
             int nT = spawnT.length / 4;
-            for (int h = 0; h < MAXH; h++) {
+            for (int h = 0; h < hCount; h++) {
                 int k = (h * 3 + 1) % nT;
                 hX[h] = spawnT[k*4]; hY[h] = spawnT[k*4+1]; hZ[h] = spawnT[k*4+2] + 1;
                 if (nav != null && nav.n > 0) { int a = nav.find(hX[h], hY[h], hZ[h] - 36); hX[h] = nav.cx[a]; hY[h] = nav.cy[a]; hZ[h] = nav.cz[a]; }
@@ -275,7 +276,7 @@ public final class Game {
                 Player p = pl[i]; if (!p.alive || p.team != 2) continue;
                 if (p.isBot || (p.bUse && !p.usePrev)) {
                     int best = -1; float pr = p.isBot ? 140f : 90f; float bd = pr * pr;
-                    for (int h = 0; h < MAXH; h++) {
+                    for (int h = 0; h < hCount; h++) {
                         if (!hAlive[h] || hRescued[h] || hFollow[h] >= 0) continue;
                         float dx = hX[h] - p.ox, dy = hY[h] - p.oy, d = dx * dx + dy * dy;
                         if (d < bd) { bd = d; best = h; }
@@ -283,24 +284,37 @@ public final class Game {
                     if (best >= 0) { hFollow[best] = i; if (p == me) center("Hostage is following you", 2, 0x60FF60); }
                 }
             }
-            for (int h = 0; h < MAXH; h++) {
+            for (int h = 0; h < hCount; h++) {
                 if (!hAlive[h] || hRescued[h]) continue;
                 int f = hFollow[h];
                 if (f >= 0 && f < pl.length && pl[f].alive && pl[f].team == 2) {
                     Player p = pl[f];
                     float dx = p.ox - hX[h], dy = p.oy - hY[h], d = (float) Math.sqrt(dx * dx + dy * dy);
                     if (d > 40) {
-                        float st = 260 * dt / (d + 0.001f);
-                        float nx = hX[h] + dx * st, ny = hY[h] + dy * st;
-                        m.trace(0, hX[h], hY[h], hZ[h] + 10, nx, ny, hZ[h] + 10);
-                        if (m.rFrac >= 0.99f) { hX[h] = nx; hY[h] = ny; }
-                        else {
-                            m.trace(0, hX[h], hY[h], hZ[h] + 10, nx, hY[h], hZ[h] + 10);
-                            if (m.rFrac >= 0.99f) hX[h] = nx;
-                            m.trace(0, hX[h], hY[h], hZ[h] + 10, hX[h], ny, hZ[h] + 10);
-                            if (m.rFrac >= 0.99f) hY[h] = ny;
+                        float gx = dx, gy = dy;
+                        if (nav != null && nav.n > 0) {
+                            int ha = nav.find(hX[h], hY[h], hZ[h] - 36);
+                            int fa = nav.find(p.ox, p.oy, p.oz - 36);
+                            int[] np = nav.path(ha, fa, null);
+                            if (np != null && np.length > 1) {
+                                nav.portal(np[0], np[1], hX[h], hY[h]);
+                                gx = nav.px - hX[h]; gy = nav.py - hY[h];
+                            }
                         }
-                        hZ[h] = groundZ(hX[h], hY[h], hZ[h] + 100);
+                        float gd = (float) Math.sqrt(gx * gx + gy * gy);
+                        if (gd > 1) {
+                            float st = Math.min(260 * dt, gd);
+                            float nx = hX[h] + gx / gd * st, ny = hY[h] + gy / gd * st;
+                            m.trace(0, hX[h], hY[h], hZ[h] + 10, nx, ny, hZ[h] + 10);
+                            if (m.rFrac >= 0.99f) { hX[h] = nx; hY[h] = ny; }
+                            else {
+                                m.trace(0, hX[h], hY[h], hZ[h] + 10, nx, hY[h], hZ[h] + 10);
+                                if (m.rFrac >= 0.99f) hX[h] = nx;
+                                m.trace(0, hX[h], hY[h], hZ[h] + 10, hX[h], ny, hZ[h] + 10);
+                                if (m.rFrac >= 0.99f) hY[h] = ny;
+                            }
+                            hZ[h] = groundZ(hX[h], hY[h], hZ[h] + 100);
+                        }
                     }
                     float rx = rescueX - hX[h], ry = rescueY - hY[h];
                     if (rx * rx + ry * ry < 60 * 60) {
@@ -310,8 +324,8 @@ public final class Game {
                     }
                 }
             }
-            int rescued = 0; for (int h = 0; h < MAXH; h++) if (hRescued[h]) rescued++;
-            if (rescued >= MAXH) endRound(2, "All hostages rescued! Counter-Terrorists win", "radio_ctwin", 0);
+            int rescued = 0; for (int h = 0; h < hCount; h++) if (hRescued[h]) rescued++;
+            if (rescued >= hCount) endRound(2, "All hostages rescued! Counter-Terrorists win", "radio_ctwin", 0);
         }
     }
 
@@ -827,7 +841,7 @@ public final class Game {
             case M_MP: return new String[]{"Режим: " + MP.MODEN[mpMode], "Карта: " + MAPS[mpMap], "Ник: " + mpName,
                     "Сервер: " + (mpServer.length() == 0 ? "авто" : mpServer),
                     "> Найти игру по всему миру", "> Создать свою игру",
-                    "> Создать игру по LAN (Wi-Fi)", "> Найти игру по LAN (Wi-Fi)", "> Одиночная игра (с ботами)", "Команда: " + (mpTeam == 1 ? "Террористы" : mpTeam == 2 ? "Спецназ" : "Автовыбор"), "Деньги за раунд: $" + mpMoney, "Отмена"};
+                    "> Создать игру по LAN (Wi-Fi)", "> Найти игру по LAN (Wi-Fi)", "Команда: " + (mpTeam == 1 ? "Террористы" : mpTeam == 2 ? "Спецназ" : "Автовыбор"), "Деньги за раунд: $" + mpMoney, "Отмена"};
             case M_LAN: {
                 lanList = lanFinder != null ? lanFinder.list() : new LanFinder.Game[0];
                 String[] a = new String[Math.max(1, lanList.length) + 1];
@@ -865,7 +879,7 @@ public final class Game {
                 return new String[]{"Режим: " + MP.MODEN[cMode], "Карта: " + MAPS[cMap], "Команда: " + (cTeam == 1 ? "Террористы" : cTeam == 2 ? "Спецназ" : "Автовыбор"),
                         "Сложность ботов: " + diffName(), "Ботов: " + cBots + " (" + mine + " на " + (tot - mine) + ")", "Раундов в матче: " + maxRounds,
                         "Время раунда: " + mmss(cRoundTime), "Время закупки: " + cBuyTime + " с", "Фризтайм: " + cFreeze + " с",
-                        "Стартовые деньги: $" + cMoney, "Огонь по своим: " + onoff(cFF), "Начать", "Отмена"};
+                        "Стартовые деньги: $" + cMoney, "Огонь по своим: " + onoff(cFF), "Заложников: " + hCount, "Начать", "Отмена"};
             }
             case M_TEAM: return new String[]{"Террористы", "Спецназ", "Автовыбор", "Отмена"};
             case M_GFX: {
@@ -931,8 +945,8 @@ public final class Game {
             case M_MP:
                 if (menuSel == 0) { mpMode = (mpMode + 5 + dir) % 5; return true; }
                 if (menuSel == 1) { mpMap = (mpMap + MAPS.length + dir) % MAPS.length; return true; }
-                if (menuSel == 9) { mpTeam = (mpTeam + 2 + dir) % 3 + 1; saveSettings(); return true; }
-                if (menuSel == 10) { mpMoney += dir * (mpMoney >= 4000 ? 1000 : 400); if (mpMoney > 16000) mpMoney = 800; if (mpMoney < 800) mpMoney = 16000; cMoney = mpMoney; saveSettings(); return true; }
+                if (menuSel == 8) { mpTeam = (mpTeam + 2 + dir) % 3 + 1; saveSettings(); return true; }
+                if (menuSel == 9) { mpMoney += dir * (mpMoney >= 4000 ? 1000 : 400); if (mpMoney > 16000) mpMoney = 800; if (mpMoney < 800) mpMoney = 16000; cMoney = mpMoney; saveSettings(); return true; }
                 return false;
             case M_CREATE:
                 switch (menuSel) {
@@ -947,6 +961,7 @@ public final class Game {
                     case 8: cFreeze += dir; if (cFreeze > 10) cFreeze = 0; if (cFreeze < 0) cFreeze = 10; return true;
                     case 9: cMoney += dir * (cMoney >= 4000 ? 1000 : 400); if (cMoney > 16000) cMoney = 800; if (cMoney < 800) cMoney = 16000; if (cMoney > 4000 && cMoney % 1000 != 0) cMoney = (cMoney / 1000) * 1000; return true;
                     case 10: cFF = !cFF; return true;
+                    case 11: hCount = hCount >= 6 ? 1 : hCount + 1; return true;
                 }
                 return false;
             case M_GFX:
@@ -1039,7 +1054,7 @@ public final class Game {
         if ((left || right) && changeOpt(left ? -1 : 1)) { uiRoll(); return; }
         if (a != A_SELECT && a != A_FIRE) return;
         uiClick();
-        if (menu != M_CREATE && menu != M_BINDS || menu == M_CREATE && menuSel < 11) if (changeOpt(1)) return;
+        if (menu != M_CREATE && menu != M_BINDS || menu == M_CREATE && menuSel < 12) if (changeOpt(1)) return;
         switch (menu) {
             case M_FIRST1:
                 if (pc) pcMouse = menuSel == 0; else { layout = menuSel; bPhone.phoneDefaults(layout); }
@@ -1047,7 +1062,7 @@ public final class Game {
             case M_FIRST2:
                 setQuality(menuSel); firstRunDone = true; saveSettings(); menu = M_MAIN; menuSel = 0; break;
             case M_MAIN:
-                if (menuSel == 0) { resetCreate(); menu = M_CREATE; menuSel = 11; }
+                if (menuSel == 0) { resetCreate(); menu = M_CREATE; menuSel = 12; }
                 else if (menuSel == 1) openMP();
                 else if (menuSel == 2) openOptions(M_MAIN);
                 else { saveSettings(); Sys.s.quit(); }
@@ -1059,8 +1074,7 @@ public final class Game {
                 else if (menuSel == 5) startSearch(true);
                 else if (menuSel == 6) startLan();
                 else if (menuSel == 7) { lanFinder = new LanFinder(); menu = M_LAN; menuSel = 0; }
-                else if (menuSel == 8) { resetCreate(); mode = mpMode; cMap = mpMap; cMoney = mpMoney; saveSettings(); startMatch(mpMap, mode == 2 ? 2 : (mpTeam == 3 ? 1 + (rnd.nextInt() & 1) : mpTeam)); }
-                else if (menuSel == 11) { menu = M_MAIN; menuSel = 1; }
+                else if (menuSel == 10) { menu = M_MAIN; menuSel = 1; }
                 break;
             case M_LAN:
                 if (menuSel < lanList.length) {
@@ -1088,8 +1102,8 @@ public final class Game {
                 mpCancel();
                 break;
             case M_CREATE:
-                if (menuSel == 12) { saveSettings(); menu = M_MAIN; menuSel = 0; break; }
-                if (menuSel == 11) { saveSettings(); mode = cMode; startMatch(cMap, cTeam == 3 ? 1 + (rnd.nextInt() & 1) : cTeam); }
+                if (menuSel == 13) { saveSettings(); menu = M_MAIN; menuSel = 0; break; }
+                if (menuSel == 12) { saveSettings(); mode = cMode; startMatch(cMap, cTeam == 3 ? 1 + (rnd.nextInt() & 1) : cTeam); }
                 break;
             case M_TEAM:
                 if (menuSel == 3) { menu = M_PAUSE; menuSel = 1; break; }
@@ -1901,6 +1915,7 @@ public final class Game {
     }
 
     public void damage(Player v, Player att, int d, int weapon, boolean hs, int group) {
+        if (v.god) return;
         if (!v.alive || client()) return;
         if (mode == 3 && att != null && att != v && terminatorIdx >= 0) {
             boolean atTerm = (att == pl[terminatorIdx]);
@@ -2501,7 +2516,7 @@ public final class Game {
     }
 
     // ======================================================================= real 3D models
-    Mdl3 mT, mCT, mC4, mBack; Anim3 aT, aCT;
+    Mdl3 mT, mCT, mC4, mBack, mTerm; Anim3 aT, aCT;
     java.util.Hashtable mdlCache = new java.util.Hashtable();
     java.util.Hashtable mergeCache = new java.util.Hashtable();
     float[] bQ = new float[64 * 4], bP = new float[64 * 3], bW = new float[64 * 12], bW2 = new float[64 * 12], bE = new float[12];
@@ -2521,7 +2536,7 @@ public final class Game {
         try {
             Mdl3.loadTextures();
             Render.buildModelShade(Mdl3.pal);
-            mT = Mdl3.load("pl_t"); mCT = Mdl3.load("pl_ct"); aT = Anim3.load("pl_t"); aCT = Anim3.load("pl_ct");
+            mT = Mdl3.load("pl_t"); mCT = Mdl3.load("pl_ct"); mTerm = Mdl3.load("term"); aT = Anim3.load("pl_t"); aCT = Anim3.load("pl_ct");
             mC4 = Mdl3.load("w_c4"); mBack = Mdl3.load("w_backpack");
             if (aT == null || aCT == null || mCT == null) { mT = null; return; }
             for (int t = 0; t < 2; t++) {
@@ -2553,7 +2568,7 @@ public final class Game {
 
     void drawPlayer3D(Player p) {
         int t = p.team == 1 ? 0 : 1;
-        Mdl3 md = t == 0 ? mT : mCT; Anim3 an = t == 0 ? aT : aCT;
+        Mdl3 md = terminatorIdx >= 0 && pl[terminatorIdx] == p ? mTerm : (t == 0 ? mT : mCT); Anim3 an = t == 0 ? aT : aCT;
         if (!p.alive) {
             int k = p.deathAnim == 1 ? 5 : p.ducked ? 6 : p.id % 5;
             int s = seqDeath[t][k]; if (s < 0) s = seqDeath[t][0];
@@ -2762,7 +2777,7 @@ public final class Game {
     }
 
     void drawStandFigure(float x, float y, float z, boolean hostage) {
-        if (use3D()) { drawStatic3D(hostage ? "pl_t" : "pl_ct", x, y, z + 1, 0); return; }
+        if (use3D()) { drawStatic3D(hostage ? "hostage" : "term", x, y, z + 1, 0); return; }
         loadSprites();
         Sprites s = hostage ? sprT : sprCT; int an = s.find("stand");
         int lev = m.lightAt(x, y, z - 20); int[] pal = s.lit(Math.min(63, lev + 4));
@@ -2774,7 +2789,7 @@ public final class Game {
     void drawWorldFx() {
         if (mode == 3 && termCircleActive && !roundOver) drawStandFigure(termX, termY, termZ, false);
         if (mode == 4) {
-            for (int h = 0; h < MAXH; h++) if (hAlive[h] && !hRescued[h]) drawStandFigure(hX[h], hY[h], hZ[h], true);
+            for (int h = 0; h < hCount; h++) if (hAlive[h] && !hRescued[h]) drawStandFigure(hX[h], hY[h], hZ[h], true);
         }
         for (int i = 0; i < MAXFX && gfx > 0; i++) {
             float age = time - fxT[i];
@@ -2845,7 +2860,50 @@ public final class Game {
         gx.fill(0, cy, W, 1, 0, 256); gx.fill(cx, 0, 1, H, 0, 256);
     }
 
+    public boolean consoleOpen() { return conOpen; }
+    public void consoleToggle() { if (mp != null) return; conOpen = !conOpen; if (conOpen) conText = ""; }
+    public void consoleChar(char c) { if (conOpen && conText.length() < 96) conText += c; }
+    public void consoleBack() { if (conOpen && conText.length() > 0) conText = conText.substring(0, conText.length() - 1); }
+    public void consoleEnter() {
+        String s = conText.trim(); conText = "";
+        if (!conOpen || mp != null) { conOpen = false; return; }
+        if (s.length() == 0) { conOpen = false; return; }
+        String[] a = new String[8];
+        int an = 0, from = 0;
+        for (int i = 0; i <= s.length(); i++) {
+            if (i == s.length() || s.charAt(i) == ' ') {
+                if (i > from && an < 8) a[an++] = s.substring(from, i);
+                from = i + 1;
+            }
+        }
+        String c = a[0].toLowerCase();
+        Player p = me;
+        if (p == null) { conOpen = false; return; }
+        if (c.equals("noclip")) p.noclip = !p.noclip;
+        else if (c.equals("fly")) p.fly = !p.fly;
+        else if (c.equals("god") || c.equals("godmode")) p.god = !p.god;
+        else if (c.equals("give") && an > 1) {
+            String w = a[1].toLowerCase();
+            if (w.equals("all")) { for (int i = Wp.GLOCK; i <= Wp.M249; i++) { p.clip[i] = Wp.clip[i]; p.ammo[i] = 999; if (p.primary < 0) p.primary = i; } p.primary = Wp.AK47; p.armor = 200; p.health = 200; switchTo(p, Wp.AK47); }
+            else if (w.equals("health")) p.health = an > 2 ? Integer.parseInt(a[2]) : 100;
+            else if (w.equals("armor")) p.armor = an > 2 ? Integer.parseInt(a[2]) : 200;
+            else if (w.equals("money")) p.money = an > 2 ? Integer.parseInt(a[2]) : 16000;
+            else { for (int i = 0; i < Wp.name.length; i++) if (Wp.name[i].toLowerCase().equals(w)) { p.primary = i; p.clip[i] = Wp.clip[i]; p.ammo[i] = 999; switchTo(p, i); break; } }
+        }
+        else if (c.equals("money") && an > 1) p.money = Integer.parseInt(a[1]);
+        else if (c.equals("hp") && an > 1) p.health = Integer.parseInt(a[1]);
+        else if (c.equals("armor") && an > 1) p.armor = Integer.parseInt(a[1]);
+        else if (c.equals("map") && an > 1) { for (int i = 0; i < MAPS.length; i++) if (MAPS[i].equals(a[1])) { cMap = i; startMatch(i, cTeam == 3 ? 1 + (rnd.nextInt() & 1) : cTeam); break; } }
+        else if (c.equals("restart") || c.equals("mp_restartgame")) startMatch(cMap, cTeam == 3 ? 1 + (rnd.nextInt() & 1) : cTeam);
+        else if (c.equals("bot_add")) { for (int i = 0; i < pl.length; i++) if (!pl[i].alive && pl[i].isBot) { pl[i].team = p.team == 1 ? 2 : 1; pl[i].alive = true; pl[i].health = 100; pl[i].ox = p.ox; pl[i].oy = p.oy; pl[i].oz = p.oz; break; } }
+        else if (c.equals("bot_kill")) { for (int i = 0; i < pl.length; i++) if (pl[i].isBot && pl[i].alive) { pl[i].health = 0; pl[i].alive = false; } }
+        else if (c.equals("say") && an > 1) chatAll(s.substring(4), 0xFFFFFF);
+        else if (c.equals("exit")) Sys.s.quit();
+        else center("Unknown command: " + a[0], 2, 0xFF4040);
+    }
+
     void drawHud(Player v, boolean spec) {
+        if (conOpen && gx.f1 != null) gx.text(gx.f1, "> " + conText, 6, 18, Gfx.VG);
         int col = Gfx.HUDCOL;
         if (hurtFlash > 0 && !spec) gx.tint(0xC00000, (int) (hurtFlash * 300));
         if (v.flashUntil > time) {

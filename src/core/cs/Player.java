@@ -8,7 +8,7 @@ public final class Player {
     public boolean alive;
     public float ox, oy, oz, vx, vy, vz;
     public float yaw, pitch;
-    public boolean onGround, ducked, onLadder, jumpHeld;
+    public boolean onGround, ducked, onLadder, jumpHeld, noclip, fly, god;
     public float jumpPenalty;
     public float punchP, punchY;
     public int health, armor; public boolean helmet, defuser;

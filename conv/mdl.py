@@ -2,7 +2,7 @@ import struct, numpy as np, math
 class MDL:
     def __init__(s, path):
         d = s.d = open(path,'rb').read()
-        assert d[:4]==b'IDST', path
+        assert d[:4] in (b'IDST', b'IDSQ'), path
         h = struct.unpack_from('<27i', d, 136)
         (s.flags, nb, bi, nbc, bci, nhb, hbi, nseq, seqi, nsg, sgi, ntex, texi, texdi, nskinref, nskinfam, skini, nbp, bpi, natt, atti) = h[:21]
         s.bones=[]

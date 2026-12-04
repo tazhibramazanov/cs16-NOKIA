@@ -255,6 +255,13 @@ public final class PCMain extends Sys implements KeyListener, MouseListener, Mou
 
     public void keyPressed(KeyEvent e) {
         synchronized (this) {
+            if (e.getKeyCode() == KeyEvent.VK_BACK_QUOTE) { game.consoleToggle(); return; }
+            if (game.consoleOpen()) {
+                if (e.getKeyCode() == KeyEvent.VK_ENTER) game.consoleEnter();
+                else if (e.getKeyCode() == KeyEvent.VK_BACK_SPACE) game.consoleBack();
+                else if (e.getKeyCode() == KeyEvent.VK_ESCAPE) game.consoleToggle();
+                return;
+            }
             if (e.getKeyCode() == KeyEvent.VK_F11 || (e.getKeyCode() == KeyEvent.VK_ENTER && e.isAltDown())) { toggleFullscreen(); return; }
             if (e.getKeyCode() == KeyEvent.VK_ESCAPE && captured) release();
             int code = codeOf(e);
@@ -274,7 +281,13 @@ public final class PCMain extends Sys implements KeyListener, MouseListener, Mou
         synchronized (this) { int a = maskOf(codeOf(e)); if (a != 0) game.keyMask(a, false); }
     }
 
-    public void keyTyped(KeyEvent e) { }
+    public void keyTyped(KeyEvent e) {
+        if (game.consoleOpen()) {
+            char c = e.getKeyChar();
+            if (c >= ' ' && c < 127) game.consoleChar(c);
+            e.consume();
+        }
+    }
 
     void toggleFullscreen() {
         fullscreen = !fullscreen;

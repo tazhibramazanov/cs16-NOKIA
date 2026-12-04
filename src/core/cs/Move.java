@@ -18,6 +18,27 @@ public final class Move {
 
     /** returns landing speed if just landed (for fall damage), else 0 */
     public float move(Player p, float dt, float maxspeed) {
+        if (p.noclip) {
+            float cy = (float) Math.cos(Math.toRadians(p.yaw)), sy = (float) Math.sin(Math.toRadians(p.yaw));
+            float cp = (float) Math.cos(Math.toRadians(p.pitch)), sp = (float) Math.sin(Math.toRadians(p.pitch));
+            p.vx = cy * cp * p.fmove + sy * p.smove;
+            p.vy = sy * cp * p.fmove - cy * p.smove;
+            p.vz = -sp * p.fmove + (p.bJump ? 400 : 0) - (p.bDuck ? 400 : 0);
+            p.ox += p.vx * dt; p.oy += p.vy * dt; p.oz += p.vz * dt;
+            p.onGround = false; p.ducked = false; p.jumpHeld = p.bJump;
+            categorize(p);
+            return 0;
+        }
+        if (p.fly) {
+            float cy = (float) Math.cos(Math.toRadians(p.yaw)), sy = (float) Math.sin(Math.toRadians(p.yaw));
+            p.vx = (cy * p.fmove + sy * p.smove) * maxspeed;
+            p.vy = (sy * p.fmove - cy * p.smove) * maxspeed;
+            p.vz = (p.bJump ? 320 : 0) - (p.bDuck ? 320 : 0);
+            p.jumpHeld = p.bJump;
+            flyMove(p, dt);
+            categorize(p);
+            return 0;
+        }
         float landVel = 0;
         boolean wasGround = p.onGround;
         float preVz = p.vz;

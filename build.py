@@ -541,8 +541,6 @@ def export_github():
                 shutil.copy2(srcp, dstp)
             except Exception as e:
                 pass
-    # launcher/stub.exe нужен для сборки .exe из CS16_PC.jar — он единственный
-    # .exe, который должен попасть в экспорт (иначе start.bat даст только два .jar).
     stub = os.path.join(ROOT, 'launcher', 'stub.exe')
     if os.path.isfile(stub):
         os.makedirs(os.path.join(dest, 'launcher'), exist_ok=True)
@@ -602,8 +600,6 @@ def main():
     try:
         cur = os.path.join(BUILD, 'CS16_E52.sisx')
         need = (not os.path.isfile(cur)) or (os.path.getsize(cur) > 6000000)
-        # Свежесобранный нативный SISX имеет приоритет, даже если он больше 6 МБ
-        # (теперь в него входят все карты, модели и звуки).
         if need and not native_sisx:
             for fb in [os.path.join(BUILD,'symbian','CS16_E52.sisx'), r'C:\CS16_NOKIA_SRC\build\symbian\CS16_E52.sisx', r'C:\Users\pc\Desktop\CS16_NOKIA\CS16_E52.sisx']:
                 if os.path.isfile(fb) and os.path.getsize(fb) < 25000000:

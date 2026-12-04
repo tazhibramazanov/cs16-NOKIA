@@ -451,13 +451,14 @@ public:
     TBool iIsDisguised;
     TInt iKeyDisguise; /* key code for disguise (default '*') */
     /* Hostage Rescue mode */
-    static const TInt KMaxHostages = 4;
+    static const TInt KMaxHostages = 6;
     TReal32 iHostageX[KMaxHostages];
     TReal32 iHostageY[KMaxHostages];
     TReal32 iHostageZ[KMaxHostages];
     TBool iHostageAlive[KMaxHostages];
     TBool iHostageRescued[KMaxHostages];
-    TInt iHostageFollowIdx[KMaxHostages]; /* player index following, -1 if none */
+    TInt iHostageFollowIdx[KMaxHostages];
+    TInt iHostageCount; /* player index following, -1 if none */
     TReal32 iRescueZoneX, iRescueZoneY, iRescueZoneZ;
     TInt iOptReturn;
     TInt iOptReturnSelection;

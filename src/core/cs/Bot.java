@@ -115,13 +115,21 @@ public final class Bot {
         return g.nav.find(x, y, g.m.mMins[md * 3 + 2]);
     }
 
+    float clear(Player p, float dx, float dy, float step) {
+        g.m.trace(0, p.ox, p.oy, p.oz - 10, p.ox + dx * step, p.oy + dy * step, p.oz - 10);
+        if (g.m.rStartSolid) return 0;
+        float a = g.m.rFrac;
+        g.m.trace(0, p.ox, p.oy, p.oz + 12, p.ox + dx * step, p.oy + dy * step, p.oz + 12);
+        if (g.m.rStartSolid) return 0;
+        return Math.min(a, g.m.rFrac);
+    }
+
     int myArea() { return g.nav.find(p.ox, p.oy, p.oz - (p.ducked ? 18 : 36)); }
 
     boolean go(int area) {
         int a = myArea();
         path = g.nav.path(a, area, null);
         if (path == null && g.nav.n > 0 && a >= 0) {
-            // Цель недостижима (разные зоны навигации) — не стоим, идём к любой достижимой точке
             for (int t = 0; t < 16 && path == null; t++) {
                 int cand = (int) (g.rf() * g.nav.n) % g.nav.n;
                 if (cand != a) path = g.nav.path(a, cand, null);
@@ -235,20 +243,20 @@ public final class Bot {
                     float dx = tx - p.ox, dy = ty - p.oy;
                     if (dx * dx + dy * dy < 24 * 24) pi++;
                 }
-                // Проверка стены/перил между ботом и следующей точкой пути.
-                // Если 직접 идти нельзя — скользим вдоль поверхности и прыгаем только через низкое препятствие.
                 float vx = tx - p.ox, vy = ty - p.oy;
                 float vlen = (float) Math.sqrt(vx * vx + vy * vy);
                 if (vlen > 1) {
-                    float step = Math.min(vlen, 40f);
-                    g.m.trace(1, p.ox, p.oy, p.oz - 30, p.ox + vx / vlen * step, p.oy + vy / vlen * step, p.oz - 30);
-                    if (g.m.rFrac < 0.99f && !g.m.rStartSolid) {
-                        float wallZ = g.m.rEz - (p.oz - (p.ducked ? 18 : 36));
-                        if (wallZ > 0 && wallZ < 40 && p.onGround) p.bJump = true;
-                        float wx = g.m.rNx, wy = g.m.rNy;
-                        if (wx * wx + wy * wy < 0.01f) { wx = -vy / vlen; wy = vx / vlen; }
-                        tx = p.ox + (-wy) * 70 + vx / vlen * 20;
-                        ty = p.oy + wx * 70 + vy / vlen * 20;
+                    float dx = vx / vlen, dy = vy / vlen;
+                    float ahead = clear(p, dx, dy, 64);
+                    if (ahead < 0.94f) {
+                        float lx = dx * 0.866f - dy * 0.5f, ly = dx * 0.5f + dy * 0.866f;
+                        float rx = dx * 0.866f + dy * 0.5f, ry = -dx * 0.5f + dy * 0.866f;
+                        float cl = clear(p, lx, ly, 64), cr = clear(p, rx, ry, 64);
+                        float ux, uy;
+                        if (cl > ahead && cl >= cr) { ux = lx; uy = ly; }
+                        else if (cr > ahead) { ux = rx; uy = ry; }
+                        else { ux = -dy; uy = dx; }
+                        tx = p.ox + ux * 90; ty = p.oy + uy * 90;
                     }
                 }
                 moveYaw = Game.atan2(ty - p.oy, tx - p.ox);
@@ -319,7 +327,7 @@ public final class Bot {
                 stuckT += dt;
                 if (stuckT > 0.35f && p.onGround && g.time > nextUnstuck) { p.bJump = true; nextUnstuck = g.time + 0.5f; strafe = -strafe; }
                 if (stuckT > 0.6f) p.smove += strafe * 420;
-                if (stuckT > 1.6f) {
+                if (stuckT > 1.1f) {
                     stuckT = 0; path = null;
                     int a = myArea();
                     for (int t = 0; t < 24; t++) {
@@ -431,12 +439,12 @@ public final class Bot {
             } else {             // CTs fetch and escort hostages
                 float tx = g.rescueX, ty = g.rescueY, tz = g.rescueZ;
                 boolean escort = false;
-                for (int h = 0; h < g.MAXH; h++) {
+                for (int h = 0; h < g.hCount; h++) {
                     if (g.hAlive[h] && !g.hRescued[h] && g.hFollow[h] >= 0 && g.hFollow[h] < g.pl.length && g.pl[g.hFollow[h]] == p) { escort = true; break; }
                 }
                 if (!escort) {
                     float bd = 1e12f;
-                    for (int h = 0; h < g.MAXH; h++) {
+                    for (int h = 0; h < g.hCount; h++) {
                         if (!g.hAlive[h] || g.hRescued[h] || g.hFollow[h] >= 0) continue;
                         float dx = g.hX[h] - p.ox, dy = g.hY[h] - p.oy, d = dx * dx + dy * dy;
                         if (d < bd) { bd = d; tx = g.hX[h]; ty = g.hY[h]; tz = g.hZ[h]; }

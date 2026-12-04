@@ -1014,6 +1014,20 @@ static TBool BuyEquipFor(TPlayer& aPlayer, TInt aKind);
 static void BotBuy(CGame& aGame, TPlayer& aPlayer);
 static TInt BotArea(const TPlayer& aPlayer);
 static TBool BotInArea(const TPlayer& aPlayer, TInt aArea);
+static TReal32 BotClear(CGame& aGame, const TPlayer& aPlayer, TReal32 aDx, TReal32 aDy, TReal32 aStep)
+    {
+    if (!aGame.iAssets.iMap) return 1.0f;
+    CMap& map = *aGame.iAssets.iMap;
+    map.Trace(0, aPlayer.iX, aPlayer.iY, aPlayer.iZ - 10.0f,
+              aPlayer.iX + aDx * aStep, aPlayer.iY + aDy * aStep, aPlayer.iZ - 10.0f);
+    if (map.rStartSolid) return 0.0f;
+    const TReal32 lo = map.rFrac;
+    map.Trace(0, aPlayer.iX, aPlayer.iY, aPlayer.iZ + 12.0f,
+              aPlayer.iX + aDx * aStep, aPlayer.iY + aDy * aStep, aPlayer.iZ + 12.0f);
+    if (map.rStartSolid) return 0.0f;
+    return Min(lo, map.rFrac);
+    }
+
 static TBool BotGo(CGame& aGame, TPlayer& aPlayer, TExtraPlayer& aExtra, TInt aArea);
 static TInt BotGoalForSite(CGame& aGame, TInt aSite);
 static TBool BotWanderGoal(CGame& aGame, TPlayer& aPlayer, TExtraPlayer& aExtra);
@@ -1160,6 +1174,7 @@ CGame::CGame(CRenderer& aRenderer, CAssetManager& aAssets, CAudio& aAudio,
     iKeys = 0;
     iBindCapture = -1;
     iPendingMap = 0;
+    iHostageCount = 4;
     iPendingTeam = 3;
     iLoadStage = 0;
     iMapName[0] = 0;
@@ -1980,13 +1995,13 @@ void CGame::NewRound(TBool aFirst)
         else if (gState.iSpawnCTCount > 0) { iTermCircleX = gState.iSpawnCT[0]; iTermCircleY = gState.iSpawnCT[1]; iTermCircleZ = gState.iSpawnCT[2]; }
         iTermCircleZ = GroundHeight(iTermCircleX, iTermCircleY, iTermCircleZ + 100.0f);
         }
-    // Hostage Rescue init
-    for (TInt h = 0; h < KMaxHostages; h++) { iHostageAlive[h] = EFalse; iHostageRescued[h] = EFalse; iHostageFollowIdx[h] = -1; iHostageX[h]=0; iHostageY[h]=0; iHostageZ[h]=0; }
+    iHostageCount = Clamp(iHostageCount, 1, KMaxHostages);
+    for (TInt h = 0; h < iHostageCount; h++) { iHostageAlive[h] = EFalse; iHostageRescued[h] = EFalse; iHostageFollowIdx[h] = -1; iHostageX[h]=0; iHostageY[h]=0; iHostageZ[h]=0; }
     if (iMode == 4)
         {
         // hostages appear at real terrorist spawns (reachable by nav), not at fixed coordinates
         const TInt nT = gState.iSpawnTCount / 4;
-        for (TInt h = 0; h < KMaxHostages; h++)
+        for (TInt h = 0; h < iHostageCount; h++)
             {
             if (nT > 0)
                 {
@@ -2256,7 +2271,7 @@ void CGame::CheckRoundEnd()
     if (iMode == 4)
         {
         TInt rescued = 0;
-        for (TInt h = 0; h < KMaxHostages; h++) if (iHostageRescued[h]) rescued++;
+        for (TInt h = 0; h < iHostageCount; h++) if (iHostageRescued[h]) rescued++;
         if (rescued >= 4 || (rescued >= 1 && CountAlive(2) > 0 && CountAlive(1) == 0)) { EndRound(2, _L("Hostages rescued! CT win!"), Ascii("radio_ctwin"), 0); return; }
         if (aliveCT == 0 && totalCT > 0) { EndRound(1, _L("Terrorists win!"), Ascii("radio_terwin"), 0); return; }
         if (iTime > iFreezeEnd + gState.iRoundTime) { EndRound(1, _L("Time up! Terrorists win!"), Ascii("radio_terwin"), 0); return; }
@@ -4066,7 +4081,6 @@ static TBool BotGo(CGame& aGame, TPlayer& aPlayer, TExtraPlayer& aExtra, TInt aA
     TInt count = gNav->Path(start, aArea, aExtra.iPath);
     if (count <= 0 && gNav->iCount > 0 && start >= 0)
         {
-        // цель недостижима — не стоим, идём к любой достижимой области
         for (TInt t = 0; t < 16 && count <= 0; t++)
             {
             const TInt cand = (TInt)(aGame.iRandom.Next() % (TUint32)gNav->iCount);
@@ -4215,7 +4229,7 @@ static void BotChooseGoal(CGame& aGame, TPlayer& aPlayer, TExtraPlayer& aExtra, 
         aExtra.iLeader = -1;
         aExtra.iHoldHereUntil = 0;
         TBool escort = EFalse;
-        for (TInt h = 0; h < aGame.KMaxHostages; h++)
+        for (TInt h = 0; h < aGame.iHostageCount; h++)
             {
             const TInt f = aGame.iHostageFollowIdx[h];
             if (aGame.iHostageAlive[h] && !aGame.iHostageRescued[h] && f >= 0 && f < aGame.iPlayerCount && &aGame.iPlayers[f] == &aPlayer) { escort = ETrue; break; }
@@ -4224,7 +4238,7 @@ static void BotChooseGoal(CGame& aGame, TPlayer& aPlayer, TExtraPlayer& aExtra, 
         if (!escort)
             {
             TReal32 bd = 1e12f;
-            for (TInt h = 0; h < aGame.KMaxHostages; h++)
+            for (TInt h = 0; h < aGame.iHostageCount; h++)
                 {
                 if (!aGame.iHostageAlive[h] || aGame.iHostageRescued[h] || aGame.iHostageFollowIdx[h] >= 0) continue;
                 const TReal32 dx = aGame.iHostageX[h] - aPlayer.iX, dy = aGame.iHostageY[h] - aPlayer.iY;
@@ -5182,25 +5196,24 @@ void CGame::BotThink(TPlayer& aPlayer, TReal32 aDelta)
                     const TReal32 dx = tx - aPlayer.iX, dy = ty - aPlayer.iY;
                     if (dx * dx + dy * dy < 24.0f * 24.0f) x.iPathIndex++;
                     }
-                // Проверка стены/перил между ботом и следующей точкой пути.
-                if (iAssets.iMap)
+                const TReal32 vx = tx - aPlayer.iX, vy = ty - aPlayer.iY;
+                const TReal32 vl = FloatSqrt(vx*vx + vy*vy);
+                if (vl > 1.0f)
                     {
-                    const TReal32 vx = tx - aPlayer.iX, vy = ty - aPlayer.iY;
-                    const TReal32 vl = FloatSqrt(vx*vx + vy*vy);
-                    if (vl > 1.0f)
+                    const TReal32 dx = vx / vl, dy = vy / vl;
+                    const TReal32 ahead = BotClear(*this, aPlayer, dx, dy, 64.0f);
+                    if (ahead < 0.94f)
                         {
-                        const TReal32 st = Min(vl, 40.0f);
-                        iAssets.iMap->Trace(1, aPlayer.iX, aPlayer.iY, aPlayer.iZ - 30.0f,
-                            aPlayer.iX + vx / vl * st, aPlayer.iY + vy / vl * st, aPlayer.iZ - 30.0f);
-                        if (iAssets.iMap->rFrac < 0.99f && !iAssets.iMap->rStartSolid)
-                            {
-                            const TReal32 wallZ = iAssets.iMap->rEz - (aPlayer.iZ - (aPlayer.iDucked ? 18.0f : 36.0f));
-                            if (wallZ > 0.0f && wallZ < 40.0f && aPlayer.iOnGround) x.iJump = ETrue;
-                            TReal32 wx = iAssets.iMap->rNx, wy = iAssets.iMap->rNy;
-                            if (wx*wx + wy*wy < 0.01f) { wx = -vy / vl; wy = vx / vl; }
-                            tx = aPlayer.iX + (-wy) * 70.0f + vx / vl * 20.0f;
-                            ty = aPlayer.iY + wx * 70.0f + vy / vl * 20.0f;
-                            }
+                        const TReal32 lx = dx * 0.866f - dy * 0.5f, ly = dx * 0.5f + dy * 0.866f;
+                        const TReal32 rx = dx * 0.866f + dy * 0.5f, ry = -dx * 0.5f + dy * 0.866f;
+                        const TReal32 cl = BotClear(*this, aPlayer, lx, ly, 64.0f);
+                        const TReal32 cr = BotClear(*this, aPlayer, rx, ry, 64.0f);
+                        TReal32 ux, uy;
+                        if (cl > ahead && cl >= cr) { ux = lx; uy = ly; }
+                        else if (cr > ahead) { ux = rx; uy = ry; }
+                        else { ux = -dy; uy = dx; }
+                        tx = aPlayer.iX + ux * 90.0f;
+                        ty = aPlayer.iY + uy * 90.0f;
                         }
                     }
                 moveYaw = Atan2Deg(ty - aPlayer.iY, tx - aPlayer.iX);
@@ -5353,7 +5366,7 @@ void CGame::BotThink(TPlayer& aPlayer, TReal32 aDelta)
                 x.iBotStrafe = -x.iBotStrafe;
                 }
             if (x.iStuckTime > 0.6f) x.iStrafe += x.iBotStrafe * 420.0f;
-            if (x.iStuckTime > 1.6f)
+            if (x.iStuckTime > 1.1f)
                 {
                 x.iStuckTime = 0;
                 x.iPathLength = 0;
@@ -6446,7 +6459,7 @@ void CGame::Tick(TReal32 aDelta)
             if (!pl.iBot && !Ex(pl).iUse) continue;
             // find nearest free hostage (bots pick up automatically within a larger radius)
             TReal32 bestd = pl.iBot ? 140.0f : 90.0f; TInt besth = -1;
-            for (TInt h = 0; h < KMaxHostages; h++)
+            for (TInt h = 0; h < iHostageCount; h++)
                 {
                 if (!iHostageAlive[h] || iHostageRescued[h] || iHostageFollowIdx[h] >= 0) continue;
                 const TReal32 dxh = iHostageX[h] - pl.iX, dyh = iHostageY[h] - pl.iY;
@@ -6456,7 +6469,7 @@ void CGame::Tick(TReal32 aDelta)
             if (besth >= 0) { iHostageFollowIdx[besth] = pi; Center(_L("Hostage following!"), 2.0f, 0x00FF00); }
             }
         // move hostages toward follower or to rescue zone
-        for (TInt h = 0; h < KMaxHostages; h++)
+        for (TInt h = 0; h < iHostageCount; h++)
             {
             if (!iHostageAlive[h] || iHostageRescued[h]) continue;
             TInt fidx = iHostageFollowIdx[h];
@@ -6467,23 +6480,40 @@ void CGame::Tick(TReal32 aDelta)
                 const TReal32 dist = FloatSqrt(dx*dx + dy*dy);
                 if (dist > 40.0f)
                     {
-                    const TReal32 spd = 260.0f * dt;
-                    const TReal32 nx = iHostageX[h] + (dx / (dist + 0.001f)) * spd;
-                    const TReal32 ny = iHostageY[h] + (dy / (dist + 0.001f)) * spd;
-                    if (iAssets.iMap)
+                    TReal32 gx = dx, gy = dy;
+                    if (gNav && gNav->iCount > 0)
                         {
-                        iAssets.iMap->Trace(0, iHostageX[h], iHostageY[h], iHostageZ[h] + 10.0f, nx, ny, iHostageZ[h] + 10.0f);
-                        if (iAssets.iMap->rFrac >= 0.99f) { iHostageX[h] = nx; iHostageY[h] = ny; }
-                        else
+                        const TInt ha = gNav->Find(iHostageX[h], iHostageY[h], iHostageZ[h] - 36.0f);
+                        const TInt fa = gNav->Find(fol.iX, fol.iY, fol.iZ - 36.0f);
+                        TInt path[256];
+                        const TInt pc = gNav->Path(ha, fa, path);
+                        if (pc > 1)
                             {
-                            iAssets.iMap->Trace(0, iHostageX[h], iHostageY[h], iHostageZ[h] + 10.0f, nx, iHostageY[h], iHostageZ[h] + 10.0f);
-                            if (iAssets.iMap->rFrac >= 0.99f) iHostageX[h] = nx;
-                            iAssets.iMap->Trace(0, iHostageX[h], iHostageY[h], iHostageZ[h] + 10.0f, iHostageX[h], ny, iHostageZ[h] + 10.0f);
-                            if (iAssets.iMap->rFrac >= 0.99f) iHostageY[h] = ny;
+                            gNav->Portal(path[0], path[1], iHostageX[h], iHostageY[h]);
+                            gx = gNav->iPortalX - iHostageX[h]; gy = gNav->iPortalY - iHostageY[h];
                             }
                         }
-                    else { iHostageX[h] = nx; iHostageY[h] = ny; }
-                    iHostageZ[h] = GroundHeight(iHostageX[h], iHostageY[h], 0);
+                    const TReal32 gd = FloatSqrt(gx*gx + gy*gy);
+                    if (gd > 1.0f)
+                        {
+                        const TReal32 spd = Min(260.0f * dt, gd);
+                        const TReal32 nx = iHostageX[h] + (gx / gd) * spd;
+                        const TReal32 ny = iHostageY[h] + (gy / gd) * spd;
+                        if (iAssets.iMap)
+                            {
+                            iAssets.iMap->Trace(0, iHostageX[h], iHostageY[h], iHostageZ[h] + 10.0f, nx, ny, iHostageZ[h] + 10.0f);
+                            if (iAssets.iMap->rFrac >= 0.99f) { iHostageX[h] = nx; iHostageY[h] = ny; }
+                            else
+                                {
+                                iAssets.iMap->Trace(0, iHostageX[h], iHostageY[h], iHostageZ[h] + 10.0f, nx, iHostageY[h], iHostageZ[h] + 10.0f);
+                                if (iAssets.iMap->rFrac >= 0.99f) iHostageX[h] = nx;
+                                iAssets.iMap->Trace(0, iHostageX[h], iHostageY[h], iHostageZ[h] + 10.0f, iHostageX[h], ny, iHostageZ[h] + 10.0f);
+                                if (iAssets.iMap->rFrac >= 0.99f) iHostageY[h] = ny;
+                                }
+                            }
+                        else { iHostageX[h] = nx; iHostageY[h] = ny; }
+                        iHostageZ[h] = GroundHeight(iHostageX[h], iHostageY[h], 0);
+                        }
                     }
                 // check rescue zone
                 const TReal32 rdx = iRescueZoneX - iHostageX[h], rdy = iRescueZoneY - iHostageY[h];

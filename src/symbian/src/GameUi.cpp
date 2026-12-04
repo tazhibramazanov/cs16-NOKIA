@@ -176,6 +176,7 @@ struct TUiState
     TBool iCreateFriendlyFire;
     TInt iCreateMode;
     TBool iCreateModeSet;
+    TInt iCreateHostages;
     TInt iBuySelection;
     TInt iTabFocus;
     TInt iEditing;
@@ -702,6 +703,7 @@ void EnsureUi(CGame& aGame)
     gUi.iCreateFriendlyFire = aGame.iFriendlyFire;
     gUi.iCreateMode = aGame.iMode;
     gUi.iCreateModeSet = EFalse;
+    gUi.iCreateHostages = aGame.iHostageCount;
     gUi.iBuySelection = 0;
     gUi.iTabFocus = EFalse;
     gUi.iBindCapture = -1;
@@ -761,7 +763,6 @@ void BuildMenuItems(CGame& aGame)
         AppendLocal(line, 104, language); AddMenuItem(line); line.Zero();
         AppendLocal(line, 51, language); AddMenuItem(line); line.Zero();
         AppendLocal(line, 60, language); AddMenuItem(line); line.Zero();
-        AppendLocal(line, 61, language); AddMenuItem(line); line.Zero();
         {
         TBuf<48> teamLine;
         AppendAscii(teamLine, "Team: ");
@@ -855,6 +856,7 @@ void BuildMenuItems(CGame& aGame)
         AppendLocal(line, 331, language); line.AppendNum(gUi.iCreateFreeze); AppendLocal(line, 429, language); AddMenuItem(line, ETrue); line.Zero();
         AppendLocal(line, 167, language); AppendAscii(line, "$"); line.AppendNum(gUi.iCreateMoney); AddMenuItem(line, ETrue); line.Zero();
         AppendLocal(line, 193, language); AppendLocal(line, gUi.iCreateFriendlyFire ? 428 : 421, language); AddMenuItem(line, ETrue); line.Zero();
+        AppendAscii(line, "Hostages: "); line.AppendNum(gUi.iCreateHostages); AddMenuItem(line, ETrue); line.Zero();
         AppendLocal(line, 372, language); AddMenuItem(line); line.Zero();
         AppendLocal(line, 375, language); AddMenuItem(line);
         break;
@@ -1944,6 +1946,7 @@ void ResetCreate(CGame& aGame)
     gUi.iCreateFriendlyFire = aGame.iFriendlyFire;
     gUi.iCreateMode = aGame.iMode;
     gUi.iCreateModeSet = EFalse;
+    gUi.iCreateHostages = aGame.iHostageCount;
     aGame.iModeExplicit = EFalse;
     }
 
@@ -1953,6 +1956,7 @@ void ApplyCreate(CGame& aGame)
     aGame.iStartMoney = gUi.iCreateMoney;
     const TInt map = Clamp(gUi.iCreateMap, 0, 10);
     aGame.iMode = gUi.iCreateMode;
+    aGame.iHostageCount = Clamp(gUi.iCreateHostages, 1, aGame.KMaxHostages);
     aGame.iModeExplicit = gUi.iCreateModeSet;
     if (aGame.iMode == 0 && !aGame.iModeExplicit && (map == 7 || map == 8 || map == 9 || map == 10)) aGame.iMode = 4;
     const TInt team = gUi.iCreateTeam == 3 ? 1 + (aGame.iRandom.Next() & 1) : gUi.iCreateTeam;
@@ -2283,8 +2287,8 @@ TBool CGame::ChangeOption(TInt aDirection)
     case EMenuMultiplayer:
         if (iMenuSelection == 0) { gUi.iMpMode = (gUi.iMpMode + 5 + aDirection) % 5; return ETrue; }
         if (iMenuSelection == 1) { gUi.iMpMap = (gUi.iMpMap + 11 + aDirection) % 11; return ETrue; }
-        if (iMenuSelection == 9) { gUi.iMpTeam = ((gUi.iMpTeam - 1 + 3 + aDirection) % 3) + 1; return ETrue; }
-        if (iMenuSelection == 10) { gUi.iMpMoney += aDirection * (gUi.iMpMoney >= 4000 ? 1000 : 400); if (gUi.iMpMoney > 16000) gUi.iMpMoney = 800; if (gUi.iMpMoney < 800) gUi.iMpMoney = 16000; return ETrue; }
+        if (iMenuSelection == 8) { gUi.iMpTeam = ((gUi.iMpTeam - 1 + 3 + aDirection) % 3) + 1; return ETrue; }
+        if (iMenuSelection == 9) { gUi.iMpMoney += aDirection * (gUi.iMpMoney >= 4000 ? 1000 : 400); if (gUi.iMpMoney > 16000) gUi.iMpMoney = 800; if (gUi.iMpMoney < 800) gUi.iMpMoney = 16000; return ETrue; }
         return EFalse;
     case EMenuCreate:
         switch (iMenuSelection)
@@ -2329,6 +2333,7 @@ TBool CGame::ChangeOption(TInt aDirection)
                 gUi.iCreateMoney = (gUi.iCreateMoney / 1000) * 1000;
             return ETrue;
         case 10: gUi.iCreateFriendlyFire = !gUi.iCreateFriendlyFire; return ETrue;
+        case 11: gUi.iCreateHostages = gUi.iCreateHostages >= 6 ? 1 : gUi.iCreateHostages + 1; return ETrue;
             }
         return EFalse;
     case EMenuGraphics:
@@ -2494,7 +2499,7 @@ void CGame::MenuKey(TInt aAction)
     if ((left || right) && ChangeOption(left ? -1 : 1)) return;
     if (aAction != EActionSelect && aAction != EActionFire) return;
     if (iMenu != EMenuCreate && iMenu != EMenuBinds ||
-        iMenu == EMenuCreate && iMenuSelection < 11)
+        iMenu == EMenuCreate && iMenuSelection < 12)
         if (ChangeOption(1)) return;
     const TInt selection = iMenuSelection;
     switch (iMenu)
@@ -2513,7 +2518,7 @@ void CGame::MenuKey(TInt aAction)
         iMenuSelection = 0;
         break;
     case EMenuMain:
-        if (selection == 0) { ResetCreate(*this); iMenu = EMenuCreate; iMenuSelection = 11; }
+        if (selection == 0) { ResetCreate(*this); iMenu = EMenuCreate; iMenuSelection = 12; }
         else if (selection == 1) { iMenu = EMenuMultiplayer; iMenuSelection = 0; }
         else if (selection == 2) OpenOptions(*this, EMenuMain);
         else { CommitSettings(*this); iState = EStateEnd; }
@@ -2534,15 +2539,7 @@ void CGame::MenuKey(TInt aAction)
             iMenu = EMenuLan;
             iMenuSelection = 0;
             }
-        else if (selection == 8)
-            {
-            ResetCreate(*this);
-            iMode = gUi.iMpMode;
-            gUi.iCreateMap = gUi.iMpMap;
-            iStartMoney = gUi.iMpMoney;
-            StartMatch(gUi.iMpMap, iMode == 2 ? 2 : (gUi.iMpTeam == 3 ? 1 + (iRandom.Next() & 1) : gUi.iMpTeam));
-            }
-        else if (selection == 11) { iMenu = EMenuMain; iMenuSelection = 1; }
+        else if (selection == 10) { iMenu = EMenuMain; iMenuSelection = 1; }
         break;
     case EMenuLan:
         if (gUi.iLanCount > 0 && selection < gUi.iLanCount)
@@ -2592,8 +2589,8 @@ void CGame::MenuKey(TInt aAction)
         ReleaseCapture(*this);
         break;
     case EMenuCreate:
-        if (selection == 12) { CommitSettings(*this); iMenu = EMenuMain; iMenuSelection = 0; }
-        else if (selection == 11) ApplyCreate(*this);
+        if (selection == 13) { CommitSettings(*this); iMenu = EMenuMain; iMenuSelection = 0; }
+        else if (selection == 12) ApplyCreate(*this);
         break;
     case EMenuTeam:
         if (selection == 3) { iMenu = EMenuPause; iMenuSelection = 1; break; }
@@ -2975,6 +2972,8 @@ void DrawStaticModel(CGame& aGame, const char* aName, TReal32 aX, TReal32 aY,
 void DrawPlayer3D(CGame& aGame, const TPlayer& aPlayer, const TPlayerViewExtra& aExtra)
     {
     CModel* model = gPlayerModel[aPlayer.iTeam == 1 ? 0 : 1];
+    if (aGame.iTerminatorIdx >= 0 && aGame.iTerminatorIdx < aGame.iPlayerCount && &aGame.iPlayers[aGame.iTerminatorIdx] == &aPlayer)
+        model = aGame.iAssets.Model("term");
     CAnimation* animation = gPlayerAnim[aPlayer.iTeam == 1 ? 0 : 1];
     if (!model || !animation || !aGame.iAssets.iMap) return;
     const TInt team = aPlayer.iTeam == 1 ? 0 : 1;
@@ -3885,14 +3884,14 @@ void CGame::DrawPlayers(const TPlayer& aViewer)
         }
     if (iMode == 3 && iTermCircleActive)
         {
-        DrawStaticModel(*this, "pl_ct", iTermCircleX, iTermCircleY, iTermCircleZ + 1.0f, iTime * 40.0f);
+        DrawStaticModel(*this, "term", iTermCircleX, iTermCircleY, iTermCircleZ + 1.0f, iTime * 40.0f);
         }
     if (iMode == 4)
         {
         for (TInt h = 0; h < 4 && h < KMaxHostages; h++)
             {
             if (iHostageAlive[h] && !iHostageRescued[h])
-                DrawStaticModel(*this, "pl_t", iHostageX[h], iHostageY[h], iHostageZ[h] + 1.0f, 0.0f);
+                DrawStaticModel(*this, "hostage", iHostageX[h], iHostageY[h], iHostageZ[h] + 1.0f, 0.0f);
             }
         }
     for (TInt i = 0; i < KMaxDrops; i++)

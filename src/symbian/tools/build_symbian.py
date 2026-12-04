@@ -142,8 +142,6 @@ def make_resolved_pkg(template, destination, assets_dir, sdk=None):
     old = '"%s\\-"' % relative
     if old not in text:
         raise RuntimeError('в %s не найдена строка подключения папки данных' % os.path.basename(template))
-    # makesis не умеет упаковывать папку целиком: перечисляем каждый файл явно.
-    # Все ресурсы игры (карты, модели, звуки, шрифты) должны попасть в !:\data\cs16\.
     entries = []
     for base, _dirs, files in os.walk(assets_dir):
         for name in sorted(files):
@@ -156,7 +154,6 @@ def make_resolved_pkg(template, destination, assets_dir, sdk=None):
     text = '\n'.join(kept_lines + entries) + '\n'
     say('  [symbian] в пакет данных включено файлов: %d' % len(entries))
 
-    # makesis не подставляет переменные окружения — раскрываем $(EPOCROOT) сами
     if sdk:
         _root = sdk.rstrip('\\/') + '\\'
         text = re.sub(r'\$\(EPOCROOT\)', lambda m: _root, text, flags=re.IGNORECASE)
@@ -264,7 +261,6 @@ def main(argv=None):
 
         epoc = epoc_dir(sdk)
         env = dict(os.environ)
-        # perl-утилиты Symbian требуют EPOCROOT без буквы диска: \S60\devices\...\
         _ep_drive, _ep_rest = os.path.splitdrive(os.path.abspath(sdk))
         _ep_root = ('\\' + _ep_rest.strip('\\/')).replace('/', '\\')
         if not _ep_root.endswith('\\'):
@@ -280,7 +276,6 @@ def main(argv=None):
                        r'C:\Program Files\CSL Arm Toolchain\bin'):
             if os.path.isdir(_extra):
                 _path_parts.append(_extra)
-        # убрать из PATH чужие утилиты Symbian (мешают bldmake искать cpp.exe)
         _old_parts = [x for x in env.get('PATH', '').split(os.pathsep) if x]
         _skip = ('common files' + os.sep + 'symbian').lower()
         _path_parts += [x for x in _old_parts if _skip not in x.lower().replace('/', os.sep)]
@@ -288,7 +283,6 @@ def main(argv=None):
         env['PYTHONIOENCODING'] = 'utf-8'
 
         say('[symbian] Шаг 2: bldmake + abld (GCCE, urel)')
-        # abld.pl требует первым аргументом путь к bldinf-папке в форме \path\group\
         execute([tools['bldmake'], 'bldfiles'], GROUP, env)
         _drive, _rest = os.path.splitdrive(os.path.abspath(GROUP))
         bldinf = '\\' + _rest.strip('\\/').replace('/', '\\') + '\\'

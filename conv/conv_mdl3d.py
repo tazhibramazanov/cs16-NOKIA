@@ -239,6 +239,18 @@ def write_textures():
     return len(out)
 
 
+def term_skin():
+    r = np.random.RandomState(7)
+    y, x = np.mgrid[0:256, 0:256]
+    v = r.rand(256, 256)
+    base = 24 + v * 26
+    rust = (np.sin(x * 0.035 + np.cos(y * 0.021) * 3) + np.cos(y * 0.05 - x * 0.012)) * 9
+    streak = np.clip(np.sin(x * 0.11 + y * 0.013) * 11, 0, 22)
+    out = np.stack([base + rust * 1.5 + streak, base * 0.82 + rust * 0.7, base * 0.66 + rust * 0.35], 2)
+    out[48:208, 96:160] = out[48:208, 96:160] * 0.55
+    return np.clip(out, 0, 255).astype(np.uint8)
+
+
 if __name__ == '__main__':
     tot = 0
     for team, mdl in (('t', 'terror'), ('ct', 'gign')):
@@ -254,5 +266,16 @@ if __name__ == '__main__':
         n, nt = write_mesh(MDL(MD + 'w_' + nm + '.mdl'), 'w_' + nm, 128); tot += n
     for nm in VMSEQ:
         n, nt = write_vm(nm); tot += n
+    m = MDL(MD + 'hostage.mdl')
+    n, nt = write_mesh(m, 'hostage', 256); tot += n
+    print('hostage', 'mesh', n, 'tris', nt)
+    gid = len(tex_list)
+    tex_list.append(('term_skin', 256, 256, term_skin()))
+    _add_tex = add_tex
+    add_tex = lambda t, maxdim: (gid, 1.0, 1.0)
+    m = MDL(MD + 'player/terror/terror.mdl')
+    n, nt = write_mesh(m, 'term', 256); tot += n
+    add_tex = _add_tex
+    print('term', 'mesh', n, 'tris', nt)
     tt = write_textures(); tot += tt
     print('textures', len(tex_list), tt, 'total bytes', tot)

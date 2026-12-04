@@ -49,7 +49,6 @@ RESOURCE MENU_PANE R_CS16_MENU_MAIN
         };
     }
 
-/* Имя приложения в меню S60: без него App Arc не показывает значок. */
 RESOURCE LOCALISABLE_APP_INFO R_CS16_LOCALISABLE_APP_INFO
     {
     short_caption = "CS 1.6 E52";
