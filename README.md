@@ -1,4 +1,4 @@
-CS 1.6 Nokia — Version 1.2 (BIGFPS) Update Preview
+ my tg https://t.me/+Sv9SXkgUTrM3ZDNiCS 1.6 Nokia — Version 1.2 (BIGFPS) Update Preview
 Here is what’s coming in the next major update (v1.2 BIGFPS):
 1. Symbian C++ Port (30–40 FPS): The game is moving to native Symbian C++, boosting performance to a stable 30–40 FPS.
 2. 7 New Maps: Seven brand-new maps will be added to the rotation.
