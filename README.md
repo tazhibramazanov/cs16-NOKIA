@@ -1,10 +1,10 @@
-**My Telegram:** https://t.me
+**My Telegram:** https://t.me/+Sv9SXkgUTrM3ZDNi
 
 > ⚠️ **IMPORTANT REQUIREMENT:** To build this project, you **MUST** have the **Symbian OS SDK for Nokia (E52, E72, and other S60 3rd Edition devices)** installed on your PC.
 
 ## CS 1.6 Nokia — Version 1.3 Released!
 
-**Version 1.3 is out now!** Available via the [Telegram channel](https://t.me).
+**Version 1.3 is out now!** Available via the github and [Telegram channel](https://t.me/+Sv9SXkgUTrM3ZDNi).
 
 **What's new in v1.3:**
 * **New Game Modes:** Terminator and Hostage Rescue.
