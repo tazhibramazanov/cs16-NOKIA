@@ -1,4 +1,4 @@
-**My Telegram:** https://t.me/+Sv9SXkgUTrM3ZDNi
+**My Telegram:** https://t.me/cs16nokia
 
 > ⚠️ **IMPORTANT REQUIREMENT:** 
 You can just download the zip in my Telegram, and that’s iTo build this project, you **MUST** have the **Symbian OS SDK for Nokia (E52, E72, and other S60 3rd Edition devices)** installed on your PC.
