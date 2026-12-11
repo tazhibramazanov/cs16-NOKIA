@@ -1,0 +1,27 @@
+CS 1.6 Nokia Edition v1.4 - button phones only
+==============================================
+
+Screen modes (detected at runtime, no touch layout):
+  240x320 portrait  - classic monoblock/slider keypad
+  320x240 landscape - QWERTY models (E72, E5, E73, E90)
+
+Memory modes:
+  Low-Memory (64 MB RAM): N95-1, N73, 6120c
+  Standard (128-512 MB RAM): E52, E72, E5, N85, N86, N79, E90
+
+Launch variants
+---------------
+1. Native + Java SISX (S60 3rd FP2, E52 class):
+   E52, E55, E72, E73, E5-00, N86 8MP, N85, N79,
+   6700 slide, 6710 Navigator, 6720 classic, 6730 classic, C5-00, X5-01
+
+2. Universal Java-only SISX (S60 3rd FP1 + FP2, platform UIDs
+   0x102032BE and 0x102752AE):
+   N95, N95 8GB, N82, N81, N81 8GB, E90 Communicator,
+   6120 classic, 5320 XpressMusic, N73, N93, N93i
+
+3. JAR + JAD - direct install on any button Nokia with
+   MIDP 2.0 / CLDC 1.1 (including older S60 3rd and S40).
+
+A native Symbian C++ binary is compiled per SDK family. The universal
+Java SISX and the JAR cover FP1 and FP2 devices without the FP2 native exe.
