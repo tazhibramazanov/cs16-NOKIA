@@ -34,7 +34,7 @@ const TInt KKeyClear = 0x109;
 const TInt KKeyLeftSoft = 0x10A;
 
 static const TInt KMapRenderWidth[5] = { 320, 280, 240, 200, 160 };
-static const TInt KNfrTarget[6] = { 0, 10, 15, 20, 25, 30 };
+static const TInt KNfrTarget[7] = { 0, 10, 15, 20, 25, 30, 40 };
 static const TInt KOptTabs[5] = { EMenuGraphics, EMenuControls, EMenuBinds, EMenuSound, EMenuLanguage };
 static const TInt KOptTabNames[5] = { 392, 277, 345, 412, 419 };
 static const TInt KOptTabShort[5] = { 392, 417, 397, 412, 419 };
@@ -590,7 +590,7 @@ void AppendGfxName(TDes& aDestination, TInt aGfx, TInt aLanguage = KLanguageRuss
 
 void AppendNfrName(TDes& aDestination, TInt aNfr, TInt aLanguage = KLanguageRussian)
     {
-    aNfr = Clamp(aNfr, 0, 5);
+    aNfr = Clamp(aNfr, 0, 6);
     if (aNfr == 0) AppendLocal(aDestination, 421, aLanguage);
     else
         {
@@ -1443,7 +1443,7 @@ void SaveUiSettingsL(CGame& aGame)
     data[k++] = (TUint8)(aGame.iFpsCap20 ? 1 : 0);
     data[k++] = (TUint8)(aGame.iPcMouse ? 1 : 0);
     data[k++] = (TUint8)Clamp(aGame.iGfx, 0, 3);
-    data[k++] = (TUint8)Clamp(aGame.iNokiaFrameRate, 0, 5);
+    data[k++] = (TUint8)Clamp(aGame.iNokiaFrameRate, 0, 6);
     data[k++] = (TUint8)Clamp(aGame.iOrientation, 0, 1);
     data[k++] = (TUint8)(aGame.iVoiceOn ? 1 : 0);
     data[k++] = (TUint8)Clamp(aGame.iVoiceVolume, 10, 100);
@@ -2366,7 +2366,7 @@ TBool CGame::ChangeOption(TInt aDirection)
             ApplyQuality(*this, (iQuality + 4 + aDirection) % 4);
             return ETrue;
         case 4:
-            iNokiaFrameRate = (iNokiaFrameRate + 6 + aDirection) % 6;
+            iNokiaFrameRate = (iNokiaFrameRate + 7 + aDirection) % 7;
             iGeneratedValid = EFalse;
             if (iNokiaFrameRate == 0) ApplyQuality(*this, iQuality);
             return ETrue;

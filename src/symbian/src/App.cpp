@@ -318,9 +318,9 @@ void CGameControl::RequestNextFrame()
 void CGameControl::SetupFrameRate()
     {
     if (!iGame) return;
-    static const TInt KNokiaFrameRates[] = { 0, 10, 15, 20, 25, 30 };
+    static const TInt KNokiaFrameRates[] = { 0, 10, 15, 20, 25, 30, 40 };
     TInt hertz = 0;
-    if (iGame->iNokiaFrameRate > 0 && iGame->iNokiaFrameRate <= 5)
+    if (iGame->iNokiaFrameRate > 0 && iGame->iNokiaFrameRate <= 6)
         hertz = KNokiaFrameRates[iGame->iNokiaFrameRate];
     if (hertz <= 0)
         hertz = iGame->FpsCap20() ? 20 : 30;

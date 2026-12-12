@@ -55,7 +55,7 @@ static const TText* const KMapNames[] =
 static const TInt KMapCount = 11;
 
 static const TInt KRenderLevels[5] = { 320, 280, 240, 200, 160 };
-static const TInt KNfrTargets[6] = { 0, 10, 15, 20, 25, 30 };
+static const TInt KNfrTargets[7] = { 0, 10, 15, 20, 25, 30, 40 };
 
 static const char* const KWeaponNames[KWeaponCount] =
     {
@@ -1419,7 +1419,7 @@ void CGame::LoadSettings()
     iFpsCap20 = in.ReadByte() != 0;
     iPcMouse = in.ReadByte() != 0;
     if (version >= 3) iGfx = Clamp((TInt)in.ReadByte(), 0, 3);
-    if (version >= 4) iNokiaFrameRate = Clamp((TInt)in.ReadByte(), 0, 5);
+    if (version >= 4) iNokiaFrameRate = Clamp((TInt)in.ReadByte(), 0, 6);
     if (version >= 5) iOrientation = Clamp((TInt)in.ReadByte(), 0, 1);
     if (version >= 7)
         {
@@ -6653,7 +6653,7 @@ void CGame::DrawFrame()
     iRenderer.SetCamera(cameraX, cameraY, cameraZ + (onGround ? bob * 0.5f : 0.0f),
                         yaw, pitch, fov);
 
-    const TBool nfr = iNokiaFrameRate > 0 && iNokiaFrameRate <= 5
+    const TBool nfr = iNokiaFrameRate > 0 && iNokiaFrameRate <= 6
         && iState == EStatePlay && iMenu == EMenuNone;
     const TUint32 drawNow = User::NTickCount();
     TBool generatedFrame = EFalse;
@@ -6662,7 +6662,7 @@ void CGame::DrawFrame()
         if (gState.iLastDrawTick > 0)
             {
             const TInt interval = MinI(500, (TInt)(drawNow - gState.iLastDrawTick));
-            const TInt target = MaxI(1, KNfrTargets[BoundedIndex(iNokiaFrameRate, 6)]);
+            const TInt target = MaxI(1, KNfrTargets[BoundedIndex(iNokiaFrameRate, 7)]);
             if (gNfrLastGenerated)
                 gState.iNfrGenInterval += ((TReal32)interval - gState.iNfrGenInterval) * 0.2f;
             else
@@ -6731,7 +6731,7 @@ void CGame::DrawFrame()
 
     if (nfr)
         {
-        const TInt target = MaxI(1, KNfrTargets[BoundedIndex(iNokiaFrameRate, 6)]);
+        const TInt target = MaxI(1, KNfrTargets[BoundedIndex(iNokiaFrameRate, 7)]);
         const TReal32 targetMs = 1000.0f / (TReal32)target;
         const TReal32 realMs = MaxF(gState.iNfrRealInterval,
             1000.0f / MaxF(1.0f, (TReal32)(iFps > 0 ? iFps : 20)));

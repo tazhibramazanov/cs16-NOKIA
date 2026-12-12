@@ -449,6 +449,14 @@ public final class Game {
     public boolean turned;
 
     void applyGfx(Render rr) {
+        if (turbo) {
+            rr.mipBias = 1;
+            rr.stepShift = 5;
+            rr.bilinear = false;
+            rr.flatSky = true;
+            rr.mipScale = 0.5f;
+            return;
+        }
         rr.mipBias = gfx == 0 ? 1 : 0;
         rr.stepShift = gfx == 0 ? 5 : gfx == 1 ? 4 : 3;
         rr.bilinear = gfx == 3;
@@ -496,7 +504,7 @@ public final class Game {
         cMap = b[k++]; cTeam = b[k++]; cBots = b[k++]; cRoundTime = (b[k++] & 255) * 15; cBuyTime = (b[k++] & 255) * 5; cFreeze = b[k++];
         cMoney = ((b[k++] & 255) << 8 | (b[k++] & 255)) * 100; cFF = b[k++] != 0; fpsCap20 = b[k++] != 0; pcMouse = b[k++] != 0;
         if (b[0] >= 3) { gfx = b[k++]; if (gfx < 0 || gfx > 3) gfx = 1; }
-        if (b[0] >= 4) { nfr = b[k++]; if (nfr < 0 || nfr > 5) nfr = 0; }
+        if (b[0] >= 4) { nfr = b[k++]; if (nfr < 0 || nfr > 6) nfr = 0; }
         if (b[0] >= 5) { orient = b[k++]; if (orient < 0 || orient > 1) orient = pc ? 1 : 0; }
         if (pc && b[0] < 6) orient = 1;   // older PC saves had no screen choice: horizontal
         if (b[0] >= 7) { voiceOn = b[k++] != 0; voiceVol = b[k++]; if (voiceVol < 10 || voiceVol > 100) voiceVol = 100; }
@@ -968,7 +976,7 @@ public final class Game {
                 switch (menuSel) {
                     case 0: setGfx((gfx + 4 + dir) % 4); return true;
                     case 1: if (nfr > 0) return true; setQuality((quality + 4 + dir) % 4); return true;
-                    case 2: nfr = (nfr + 6 + dir) % 6; genValid = false; if (nfr == 0) setQuality(quality); return true;
+                    case 2: nfr = (nfr + 7 + dir) % 7; genValid = false; if (nfr == 0) setQuality(quality); return true;
                     case 3: gammaIdx = (gammaIdx + 5 + dir) % 5; applyGamma(); return true;
                     case 4: viewBobOn = !viewBobOn; return true;
                     case 5: crossCol = (crossCol + 5 + dir) % 5; return true;
@@ -2351,7 +2359,7 @@ public final class Game {
         float bob = viewBobOn ? (float) Math.sin(time * 9) * Math.min(1, sp / 250f) * 1.2f : 0;
         // ---- Nokia FR: between real frames show generated ones (last frame re-projected to the current view angles)
         long nowMs = System.currentTimeMillis();
-        if (nfr > 0) {
+        if (genOn()) {
             if (lastDrawMs > 0) {
                 float iv = Math.min(500, nowMs - lastDrawMs);
                 if (lastGenerated) genIvMs += (iv - genIvMs) * 0.2f; else realIvMs += (Math.max(iv, realFloorMs) - realIvMs) * 0.25f;
@@ -2371,10 +2379,10 @@ public final class Game {
         r.renderWorldAlpha();
         drawPlayers(view);
         drawWorldFx();
-        if (nfr > 0) { saveGenWorld(yaw, pitch, fov); genX = vx; genY = vy; genZ = vz; }
+        if (genOn()) { saveGenWorld(yaw, pitch, fov); genX = vx; genY = vy; genZ = vz; }
         // upscale if needed
         boolean vm3 = (!spec || specIdx >= 0) && drawViewModel3D(view, bob);
-        if (nfr > 0) { saveGenVm(vm3); planGenerated(); }
+        if (genOn()) { saveGenVm(vm3); planGenerated(); }
         if (r.fb != screen) upscale();
         if (!spec || specIdx >= 0) { if (vm3) drawMuzzle(view); else drawViewModel(view, bob); }
         drawHud(view, spec);
@@ -2383,7 +2391,8 @@ public final class Game {
     // ======================================================================= Nokia FR (frame generation) + DLSS (smart upscaling)
     /** 0 = off, else target displayed FPS index into NFR_T */
     public int nfr;
-    public static final int[] NFR_T = {0, 10, 15, 20, 25, 30};
+    public static final int NFR_40 = 6;
+    public static final int[] NFR_T = {0, 10, 15, 20, 25, 30, 40};
     /** PC "как на E52" mode: real frames are paced like the phone, generated frames fill the gaps */
     public float realFloorMs;
     public boolean lastGenerated;
@@ -2391,8 +2400,14 @@ public final class Game {
     int genLeft, genW, genH; boolean genValid, genHasVm; float genYaw, genPitch, genFov, genX, genY, genZ;
     int[] genWorld, genVm;
     int realFrames, genFrames; public int realFps, genFps; long nfrStatT; float nfrCool;
+    public boolean turbo;
 
-    String nfrName() { return nfr == 0 ? "выкл" : NFR_T[nfr] + " FPS"; }
+    boolean genOn() { return nfr > 0 && !turbo; }
+    void setTurbo(boolean t) {
+        turbo = t; genValid = false; genLeft = 0;
+        if (t && rLevel > 2) setLevel(2); else applyGfx(r);
+    }
+    String nfrName() { return nfr == 0 ? "выкл" : turbo ? "эконом" : NFR_T[nfr] + " FPS"; }
 
     void saveGenWorld(float yaw, float pitch, float fov) {
         int n = r.W * r.H;
@@ -2423,6 +2438,13 @@ public final class Game {
             float sec = (now - nfrStatT) / 1000f;
             realFps = (int) (realFrames / sec + 0.5f); genFps = (int) (genFrames / sec + 0.5f);
             realFrames = 0; genFrames = 0; nfrStatT = now;
+            if (realFps > 0 && realFps < 12 && !turbo) {
+                if (NFR_T[nfr] < 40) {
+                    if (nfr == 0) { nfr = NFR_40; genValid = false; genLeft = 0; }
+                    else { setTurbo(true); genLeft = 0; return; }
+                }
+            }
+            if (turbo) { genLeft = 0; return; }
             // DLSS: keep the real (rendered) frame rate around half of the target, upscale the rest
             int T = NFR_T[nfr];
             if (time > nfrCool && state == ST_PLAY && menu == M_NONE) {
@@ -2495,7 +2517,7 @@ public final class Game {
             }
             return;
         }
-        if (nfr > 0) { upscaleSmooth(src, rw, rh); return; }
+        if (genOn()) { upscaleSmooth(src, rw, rh); return; }
         if (rw * 2 == W && rh * 2 == H) {
             for (int y = 0; y < rh; y++) {
                 int so = y * rw, o = y * 2 * W;
@@ -2667,6 +2689,10 @@ public final class Game {
     }
 
     boolean drawStatic3D(String name, float x, float y, float z, float yaw) {
+        if (turbo) {
+            float dx = x - r.ex, dy = y - r.ey;
+            if (dx * dx + dy * dy > 900f * 900f) return false;
+        }
         Mdl3 md = name.equals("w_c4") ? mC4 : name.equals("w_backpack") ? mBack : mdl(name);
         if (md == null) return false;
         Mdl3.entity(x, y, z, yaw, bE);
@@ -2685,7 +2711,10 @@ public final class Game {
             if (!p.alive && time - p.deathTime > 15) continue;
             if (d3) {
                 float ddx = p.ox - r.ex, ddy = p.oy - r.ey;
-                if (ddx * ddx + ddy * ddy < 20 * 20) continue;   // a body inside the camera only produces stretched triangles
+                float dd2 = ddx * ddx + ddy * ddy;
+                float far = turbo ? 900f : 1600f;
+                if (dd2 > far * far) continue;
+                if (dd2 < 20 * 20) continue;   // a body inside the camera only produces stretched triangles
                 drawPlayer3D(p);
                 if (p.alive && time - p.lastShot >= 0 && time - p.lastShot < 0.06f && Wp.isGun(p.cur) && !p.lastShotSil) {
                     float cy = (float) Math.cos(Math.toRadians(p.yaw)), sy = (float) Math.sin(Math.toRadians(p.yaw));

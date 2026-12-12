@@ -70,7 +70,7 @@ Copy `CS16_E52.sisx` to the phone (USB, Bluetooth or a memory card) and open it.
   - walkie-talkie voice chat: hold the key and talk (up to 6 seconds), release — the others hear you. On Nokia it's the green call key, on PC — `K`.
 - **Two languages: English and Russian** (Settings → Language). The game starts in English
 - Menus in the style of the original CS 1.6, graphics: Minimum / Medium / High / Maximum
-- **Nokia FR and DLSS** — frame generation and dynamic resolution for weak phones
+- **Nokia FR and DLSS** — frame generation and dynamic resolution for weak phones; targets 10/15/20/25/30/40 FPS, weak phones automatically switch to the 40 FPS target
 - Portrait (240×320) and landscape screens on the phone, every key can be remapped
 - PC version: keyboard and mouse, a single `.exe` with built-in Java
 
@@ -118,3 +118,14 @@ not bundled; if you have a licensed portable copy, put its URL in
 A native Symbian C++ binary is built for S60 3rd FP2. For FP1 button phones
 use the universal Java-only `.sisx` (0x102032BE + 0x102752AE) or the plain
 `.jar` + `.jad`.
+
+
+## Performance on weak phones
+
+Frame-rate targets are 10/15/20/25/30/40 FPS (Nokia FR and DLSS). If the
+measured real frame rate stays below 12 FPS, the game automatically switches
+on the 40 FPS target: frame generation is used to reach 40 FPS, the resolution
+is no longer lowered below what is needed for ~20 FPS real frames, texture
+stepping is coarser and distant models are culled. The automatic economy mode
+(stepped texture filtering, flat sky, no frame generation) remains only as a
+fallback when a lower target was explicitly selected.
