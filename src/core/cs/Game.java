@@ -420,7 +420,7 @@ public final class Game {
     }
 
     // ---- CS 1.6-style graphics presets (independent of the old resolution setting)
-    static final String[] GFXN = {"Минимальная", "Средняя", "Высокая", "Максимальная"};
+    static final String[] GFXN = {"Минимальная", "Средняя", "Высокая", "Максимальная", "Native 40 FPS (без FR/DLSS)"};
     public int gfx = 1;
     Render rHi;
     public int[] hiBase; public boolean hiActive;
@@ -429,7 +429,19 @@ public final class Game {
     public boolean hiRes() { return gfx == 3; }
     public int[] hiFrame() { return rHi != null ? rHi.fb : null; }
 
-    public void setGfx(int g) { gfx = g; setLevel(rLevel); }
+    public void setGfx(int g) {
+        gfx = g;
+        if (g == 4) {
+            /* Native 40 FPS: honest rendering at full resolution; no Nokia FR / DLSS. */
+            nfr = 0;
+            genValid = false;
+            genLeft = 0;
+            turbo = false;
+            setLevel(0);   /* no render-resolution upscaling */
+            return;
+        }
+        setLevel(rLevel);
+    }
 
     // ---- phone screen orientation: 0 vertical 240x320, 1 horizontal 320x240 (phone held sideways, keypad on the right)
     static final String[] ORIENTN = {"вертикально", "горизонтально"};
@@ -449,12 +461,13 @@ public final class Game {
     public boolean turned;
 
     void applyGfx(Render rr) {
-        if (turbo) {
+        if (turbo || gfx == 4) {
             rr.mipBias = 1;
-            rr.stepShift = 5;
+            rr.stepShift = 5;      /* coarser texture steps */
             rr.bilinear = false;
-            rr.flatSky = true;
+            rr.flatSky = true;     /* flat / simplified sky */
             rr.mipScale = 0.5f;
+            rr.drawDistance = (turbo || gfx == 4) ? 900f : 0f;
             return;
         }
         rr.mipBias = gfx == 0 ? 1 : 0;
@@ -462,6 +475,7 @@ public final class Game {
         rr.bilinear = gfx == 3;
         rr.flatSky = gfx == 0;
         rr.mipScale = gfx >= 2 ? 0.7f : 1f;
+        rr.drawDistance = 0f;
     }
 
     public void setQuality(int q) {
@@ -503,8 +517,8 @@ public final class Game {
         crossDyn = b[k++] != 0; viewBobOn = b[k++] != 0; radarOn = b[k++] != 0; firstRunDone = b[k++] != 0; winScale = b[k++];
         cMap = b[k++]; cTeam = b[k++]; cBots = b[k++]; cRoundTime = (b[k++] & 255) * 15; cBuyTime = (b[k++] & 255) * 5; cFreeze = b[k++];
         cMoney = ((b[k++] & 255) << 8 | (b[k++] & 255)) * 100; cFF = b[k++] != 0; fpsCap20 = b[k++] != 0; pcMouse = b[k++] != 0;
-        if (b[0] >= 3) { gfx = b[k++]; if (gfx < 0 || gfx > 3) gfx = 1; }
-        if (b[0] >= 4) { nfr = b[k++]; if (nfr < 0 || nfr > 6) nfr = 0; }
+        if (b[0] >= 3) { gfx = b[k++]; if (gfx < 0 || gfx > 4) gfx = 1; }
+        if (b[0] >= 4) { nfr = b[k++]; if (nfr < 0 || nfr > 5) nfr = 0; }
         if (b[0] >= 5) { orient = b[k++]; if (orient < 0 || orient > 1) orient = pc ? 1 : 0; }
         if (pc && b[0] < 6) orient = 1;   // older PC saves had no screen choice: horizontal
         if (b[0] >= 7) { voiceOn = b[k++] != 0; voiceVol = b[k++]; if (voiceVol < 10 || voiceVol > 100) voiceVol = 100; }
@@ -974,9 +988,11 @@ public final class Game {
                 return false;
             case M_GFX:
                 switch (menuSel) {
-                    case 0: setGfx((gfx + 4 + dir) % 4); return true;
-                    case 1: if (nfr > 0) return true; setQuality((quality + 4 + dir) % 4); return true;
-                    case 2: nfr = (nfr + 7 + dir) % 7; genValid = false; if (nfr == 0) setQuality(quality); return true;
+                    case 0: setGfx((gfx + 4 + dir) % 5); return true;
+                    case 1: if (gfx == 4) return true; if (nfr > 0) return true; setQuality((quality + 4 + dir) % 4); return true;
+                    case 2:
+                        if (gfx == 4) { nfr = 0; genValid = false; return true; }   /* Native 40 FPS has no FR/DLSS */
+                        nfr = (nfr + 6 + dir) % 6; genValid = false; if (nfr == 0) setQuality(quality); return true;
                     case 3: gammaIdx = (gammaIdx + 5 + dir) % 5; applyGamma(); return true;
                     case 4: viewBobOn = !viewBobOn; return true;
                     case 5: crossCol = (crossCol + 5 + dir) % 5; return true;
@@ -2391,8 +2407,7 @@ public final class Game {
     // ======================================================================= Nokia FR (frame generation) + DLSS (smart upscaling)
     /** 0 = off, else target displayed FPS index into NFR_T */
     public int nfr;
-    public static final int NFR_40 = 6;
-    public static final int[] NFR_T = {0, 10, 15, 20, 25, 30, 40};
+    public static final int[] NFR_T = {0, 10, 15, 20, 25, 30};
     /** PC "как на E52" mode: real frames are paced like the phone, generated frames fill the gaps */
     public float realFloorMs;
     public boolean lastGenerated;
@@ -2402,12 +2417,13 @@ public final class Game {
     int realFrames, genFrames; public int realFps, genFps; long nfrStatT; float nfrCool;
     public boolean turbo;
 
-    boolean genOn() { return nfr > 0 && !turbo; }
+    boolean genOn() { return nfr > 0 && !turbo && gfx != 4; }
     void setTurbo(boolean t) {
         turbo = t; genValid = false; genLeft = 0;
-        if (t && rLevel > 2) setLevel(2); else applyGfx(r);
+        if (t) nfr = 0;   /* auto economy / Native 40 disable Nokia FR + DLSS */
+        if (t && gfx != 4 && rLevel > 2) setLevel(2); else applyGfx(r);
     }
-    String nfrName() { return nfr == 0 ? "выкл" : turbo ? "эконом" : NFR_T[nfr] + " FPS"; }
+    String nfrName() { return nfr == 0 || gfx == 4 || turbo ? "выкл" : NFR_T[nfr] + " FPS"; }
 
     void saveGenWorld(float yaw, float pitch, float fov) {
         int n = r.W * r.H;
@@ -2438,12 +2454,7 @@ public final class Game {
             float sec = (now - nfrStatT) / 1000f;
             realFps = (int) (realFrames / sec + 0.5f); genFps = (int) (genFrames / sec + 0.5f);
             realFrames = 0; genFrames = 0; nfrStatT = now;
-            if (realFps > 0 && realFps < 12 && !turbo) {
-                if (NFR_T[nfr] < 40) {
-                    if (nfr == 0) { nfr = NFR_40; genValid = false; genLeft = 0; }
-                    else { setTurbo(true); genLeft = 0; return; }
-                }
-            }
+            if (realFps > 0 && realFps < 12 && !turbo) { setTurbo(true); genLeft = 0; return; }
             if (turbo) { genLeft = 0; return; }
             // DLSS: keep the real (rendered) frame rate around half of the target, upscale the rest
             int T = NFR_T[nfr];
@@ -2689,7 +2700,7 @@ public final class Game {
     }
 
     boolean drawStatic3D(String name, float x, float y, float z, float yaw) {
-        if (turbo) {
+        if (turbo || gfx == 4) {
             float dx = x - r.ex, dy = y - r.ey;
             if (dx * dx + dy * dy > 900f * 900f) return false;
         }
@@ -2712,11 +2723,11 @@ public final class Game {
             if (d3) {
                 float ddx = p.ox - r.ex, ddy = p.oy - r.ey;
                 float dd2 = ddx * ddx + ddy * ddy;
-                float far = turbo ? 900f : 1600f;
+                float far = (turbo || gfx == 4) ? 900f : 1600f;
                 if (dd2 > far * far) continue;
                 if (dd2 < 20 * 20) continue;   // a body inside the camera only produces stretched triangles
                 drawPlayer3D(p);
-                if (p.alive && time - p.lastShot >= 0 && time - p.lastShot < 0.06f && Wp.isGun(p.cur) && !p.lastShotSil) {
+                if (gfx != 4 && p.alive && time - p.lastShot >= 0 && time - p.lastShot < 0.06f && Wp.isGun(p.cur) && !p.lastShotSil) {
                     float cy = (float) Math.cos(Math.toRadians(p.yaw)), sy = (float) Math.sin(Math.toRadians(p.yaw));
                     blob(p.ox + cy * 30, p.oy + sy * 30, p.oz + (p.ducked ? 2 : 14), 4, 0xFFD070, 200);
                 }
@@ -2741,7 +2752,7 @@ public final class Game {
             int fw = s.fw[an][idx], fh = s.fh[an][idx];
             r.drawSprite(s.data[an][idx], fw, fh, pal, p.ox, p.oy, p.oz, s.ax - s.fx[an][idx], s.ay - s.fy[an][idx], s.ppu);
             // muzzle flash on others
-            if (p.alive && time - p.lastShot >= 0 && time - p.lastShot < 0.06f && Wp.isGun(p.cur) && !p.lastShotSil) {
+            if (gfx != 4 && p.alive && time - p.lastShot >= 0 && time - p.lastShot < 0.06f && Wp.isGun(p.cur) && !p.lastShotSil) {
                 float cy = (float) Math.cos(Math.toRadians(p.yaw)), sy = (float) Math.sin(Math.toRadians(p.yaw));
                 blob(p.ox + cy * 30, p.oy + sy * 30, p.oz + (p.ducked ? 2 : 14), 4, 0xFFD070, 200);
             }
@@ -2749,14 +2760,15 @@ public final class Game {
         // bomb
         if (bombPlanted || bombDropped) {
             drawItem(bombPlanted ? "w_c4" : "w_backpack", bombX, bombY, bombZ + 1, 30);
-            if (bombPlanted && ((int) (time * 4) & 1) == 0) blob(bombX, bombY, bombZ + 6, 1.5f, 0xFF2020, 256);
+            if (bombPlanted && gfx != 4 && ((int) (time * 4) & 1) == 0) blob(bombX, bombY, bombZ + 6, 1.5f, 0xFF2020, 256);
         }
         // dropped weapons
         for (int i = 0; i < MAXD; i++) if (dOn[i]) drawItem("w_" + (dW[i] == Wp.MP5 ? "mp5" : Wp.name[dW[i]]), dX[i], dY[i], dZ[i], dYaw[i]);
         // grenades in flight
         for (int i = 0; i < MAXG; i++) if (grOn[i]) {
             String gn = grType[i] == Wp.HE ? "w_hegrenade" : grType[i] == Wp.FLASH ? "w_flashbang" : "w_smokegrenade";
-            if (!use3D() || !drawStatic3D(gn, grX[i], grY[i], grZ[i] - 3, (time * 540 + i * 77) % 360))
+            if (gfx == 4) drawStatic3D(gn, grX[i], grY[i], grZ[i] - 3, (time * 540 + i * 77) % 360);
+            else if (!use3D() || !drawStatic3D(gn, grX[i], grY[i], grZ[i] - 3, (time * 540 + i * 77) % 360))
                 blob(grX[i], grY[i], grZ[i], 2.5f, grType[i] == Wp.HE ? 0x405030 : grType[i] == Wp.FLASH ? 0xB0B0B0 : 0x506080, 256);
         }
     }
@@ -2820,7 +2832,7 @@ public final class Game {
         if (mode == 4) {
             for (int h = 0; h < hCount; h++) if (hAlive[h] && !hRescued[h]) drawStandFigure(hX[h], hY[h], hZ[h], true);
         }
-        for (int i = 0; i < MAXFX && gfx > 0; i++) {
+        for (int i = 0; i < MAXFX && gfx > 0 && gfx != 4; i++) {   /* Native 40 FPS: no extra particles */
             float age = time - fxT[i];
             if (fxLife[i] <= 0 || age > fxLife[i] || age < 0) continue;
             float k = 1 - age / fxLife[i];
@@ -2828,7 +2840,7 @@ public final class Game {
             if (col == 0x303030) blob(fxX[i], fxY[i], fxZ[i], fxSize[i], col, 256);
             else blob(fxX[i], fxY[i], fxZ[i] + (col == 0xC8B898 ? age * 30 : 0), fxSize[i] * (col == 0xFFA030 ? 1.4f - k * 0.4f : 1), col, (int) (200 * k) + 30);
         }
-        for (int i = 0; i < MAXS; i++) {
+        for (int i = 0; i < MAXS && gfx != 4; i++) {   /* Native 40 FPS: no smoke billboards */
             if (!smOn[i]) continue;
             float age = time - (smT[i] - 18);
             float rad = Math.min(1, age / 2f) * 130;

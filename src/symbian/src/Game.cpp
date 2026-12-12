@@ -11,6 +11,7 @@
 
 #include "Game.h"
 #include "Engine.h"
+#include "GlesRenderer.h"
 
 #include <e32std.h>
 #include <e32base.h>
@@ -55,7 +56,7 @@ static const TText* const KMapNames[] =
 static const TInt KMapCount = 11;
 
 static const TInt KRenderLevels[5] = { 320, 280, 240, 200, 160 };
-static const TInt KNfrTargets[7] = { 0, 10, 15, 20, 25, 30, 40 };
+static const TInt KNfrTargets[6] = { 0, 10, 15, 20, 25, 30 };
 
 static const char* const KWeaponNames[KWeaponCount] =
     {
@@ -1110,6 +1111,7 @@ CGame::CGame(CRenderer& aRenderer, CAssetManager& aAssets, CAudio& aAudio,
     iRadar = ETrue;
     iRenderMode = 0; /* auto */
     iGpuAvailable = EFalse;
+    iGles = NULL;
     iFirstRunDone = EFalse;
     iVoiceOn = ETrue;
     iVoiceVolume = 100;
@@ -1222,6 +1224,8 @@ CGame::CGame(CRenderer& aRenderer, CAssetManager& aAssets, CAudio& aAudio,
 CGame::~CGame()
     {
     gGame = NULL;
+    delete iGles;
+    iGles = NULL;
     delete iConnection;
     iConnection = NULL;
     delete iLanFinder;
@@ -1257,7 +1261,20 @@ void CGame::InitL()
     {
     LoadSettings();
     iGpuAvailable = CsGpuAvailable();
-    if (!iGpuAvailable && iRenderMode == 1) iRenderMode = 0;
+    if (iGpuAvailable)
+        {
+        iGles = new CGlesRenderer;
+        if (!iGles || !iGles->Init(iWidth, iHeight))
+            {
+            delete iGles;
+            iGles = NULL;
+            iGpuAvailable = EFalse;   /* no EGL context: CPU fallback, never crash */
+            }
+        }
+    else if (iRenderMode == 1)
+        iRenderMode = 0;
+    if (iRenderMode == 0 && iGles && iGles->IsReady())
+        iRenderMode = 1;              /* PowerVR MBX: GPU + CPU by default */
     ApplyGfx();
     ApplyGamma();
     SetLevel(iQuality == 0 ? 0 : (iQuality == 1 ? 0 : (iQuality == 2 ? 2 : 4)));
@@ -1307,13 +1324,39 @@ void CGame::SetOrientation(TInt aOrientation)
     iGeneratedValid = EFalse;
     }
 
+TBool CGame::GlesActive() const
+    {
+    return iRenderMode == 1 && iGles != NULL && iGles->IsReady();
+    }
+
 void CGame::ApplyGfx()
     {
+    iRenderer.iGles = GlesActive() ? iGles : NULL;
+    if (iGfx == 4)
+        {
+        /* Native 40 FPS: honest 40 rendered frames, no FR/DLSS.
+           Save time with coarser sampling, flat sky, shorter draws and fewer effects. */
+        iRenderer.iMipBias = 1;
+        iRenderer.iStepShift = 5;   /* coarser texture steps */
+        iRenderer.iBilinear = EFalse;
+        iRenderer.iFlatSky = ETrue; /* flat / simplified sky */
+        iRenderer.iMipScale = 0.5f;
+#ifdef CS16_FAST_600MHZ
+        /* E52/E72/C5 class: 600 MHz, keep far visibility for honest 40 FPS. */
+        iRenderer.iDrawDistance = 1600.0f;
+#else
+        iRenderer.iDrawDistance = 900.0f; /* weak FP1 CPUs: reduced draw distance */
+#endif
+        iRenderer.iFullBright = EFalse;
+        iGfxSetting = iGfx;
+        return;
+        }
     iRenderer.iMipBias = iGfx == 0 ? 1 : 0;
     iRenderer.iStepShift = iGfx == 0 ? 5 : (iGfx == 1 ? 4 : 3);
     iRenderer.iBilinear = iGfx == 3;
     iRenderer.iFlatSky = iGfx == 0;
     iRenderer.iMipScale = iGfx >= 2 ? 0.7f : 1.0f;
+    iRenderer.iDrawDistance = 0.0f;   /* unlimited; hardware-free BSP PVS still applies */
     iRenderer.iFullBright = EFalse;
     iGfxSetting = iGfx;
     }
@@ -1418,8 +1461,8 @@ void CGame::LoadSettings()
     iFriendlyFire = in.ReadByte() != 0;
     iFpsCap20 = in.ReadByte() != 0;
     iPcMouse = in.ReadByte() != 0;
-    if (version >= 3) iGfx = Clamp((TInt)in.ReadByte(), 0, 3);
-    if (version >= 4) iNokiaFrameRate = Clamp((TInt)in.ReadByte(), 0, 6);
+    if (version >= 3) iGfx = Clamp((TInt)in.ReadByte(), 0, 4);
+    if (version >= 4) iNokiaFrameRate = Clamp((TInt)in.ReadByte(), 0, 5);
     if (version >= 5) iOrientation = Clamp((TInt)in.ReadByte(), 0, 1);
     if (version >= 7)
         {
@@ -1430,6 +1473,7 @@ void CGame::LoadSettings()
     if (version >= 8) iLanguage = Clamp((TInt)in.ReadByte(), 0, 5);
     if (version >= 9) iRenderMode = Clamp((TInt)in.ReadByte(), 0, 2);
 
+    if (iGfx == 4) iNokiaFrameRate = 0;   /* Native 40 FPS: no Nokia FR / DLSS */
     iSensitivity = Clamp(iSensitivity, 1, 10);
     iLanguage = Clamp(iLanguage, 0, 5);
     iRenderMode = Clamp(iRenderMode, 0, 2);
@@ -6301,7 +6345,7 @@ void CGame::Tick(TReal32 aDelta)
     VoiceTick(aDelta);
     const TInt previousKeys = gState.iPrevKeys;
 
-    if (iQuality == 0 && iNokiaFrameRate == 0 && iState == EStatePlay && iMenu == EMenuNone)
+    if (iQuality == 0 && iNokiaFrameRate == 0 && iGfx != 4 && iState == EStatePlay && iMenu == EMenuNone)
         {
         iAutoAccumulator += aDelta;
         iAutoFrames++;
@@ -6639,8 +6683,8 @@ void CGame::DrawFrame()
 
     TInt renderWidth = fullWidth;
     TInt renderHeight = fullHeight;
-    const TBool lowRes = iState == EStatePlay && iRenderLevel > 0 && iRenderLevel < 5
-        && gLowFrame != NULL;
+    const TBool lowRes = iGfx != 4 && !GlesActive() && iState == EStatePlay && iRenderLevel > 0 && iRenderLevel < 5
+        && gLowFrame != NULL;   /* Native 40 FPS / GLES: no render-resolution upscaling */
     if (lowRes)
         {
         renderWidth = MaxI(1, KRenderLevels[BoundedIndex(iRenderLevel, 5)] * fullWidth / 320);
@@ -6653,8 +6697,8 @@ void CGame::DrawFrame()
     iRenderer.SetCamera(cameraX, cameraY, cameraZ + (onGround ? bob * 0.5f : 0.0f),
                         yaw, pitch, fov);
 
-    const TBool nfr = iNokiaFrameRate > 0 && iNokiaFrameRate <= 6
-        && iState == EStatePlay && iMenu == EMenuNone;
+    const TBool nfr = iGfx != 4 && iNokiaFrameRate > 0 && iNokiaFrameRate <= 5
+        && iState == EStatePlay && iMenu == EMenuNone;   /* Native 40 FPS excludes Nokia FR */
     const TUint32 drawNow = User::NTickCount();
     TBool generatedFrame = EFalse;
     if (nfr)
@@ -6662,7 +6706,7 @@ void CGame::DrawFrame()
         if (gState.iLastDrawTick > 0)
             {
             const TInt interval = MinI(500, (TInt)(drawNow - gState.iLastDrawTick));
-            const TInt target = MaxI(1, KNfrTargets[BoundedIndex(iNokiaFrameRate, 7)]);
+            const TInt target = MaxI(1, KNfrTargets[BoundedIndex(iNokiaFrameRate, 6)]);
             if (gNfrLastGenerated)
                 gState.iNfrGenInterval += ((TReal32)interval - gState.iNfrGenInterval) * 0.2f;
             else
@@ -6731,7 +6775,7 @@ void CGame::DrawFrame()
 
     if (nfr)
         {
-        const TInt target = MaxI(1, KNfrTargets[BoundedIndex(iNokiaFrameRate, 7)]);
+        const TInt target = MaxI(1, KNfrTargets[BoundedIndex(iNokiaFrameRate, 6)]);
         const TReal32 targetMs = 1000.0f / (TReal32)target;
         const TReal32 realMs = MaxF(gState.iNfrRealInterval,
             1000.0f / MaxF(1.0f, (TReal32)(iFps > 0 ? iFps : 20)));

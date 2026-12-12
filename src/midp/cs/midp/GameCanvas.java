@@ -82,7 +82,8 @@ public final class GameCanvas extends Canvas implements Runnable {
             repaint();
             serviceRepaints();
             long spent = System.currentTimeMillis() - now;
-            int frameMs = game != null && game.fpsCap20 ? 50 : 15;   // "Лимит FPS: 20" saves battery and heat
+            int frameMs = game != null && game.gfx == 4 ? 25 : (game != null && game.fpsCap20 ? 50 : 15);
+            // Native 40 FPS paces at 25 ms per real frame; otherwise "Лимит FPS" or the normal phone cap applies.
             if (spent < frameMs) { try { Thread.sleep(frameMs - spent); } catch (InterruptedException e) { } }
             else Thread.yield();
         }

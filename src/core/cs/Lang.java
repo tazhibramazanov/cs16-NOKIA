@@ -443,6 +443,7 @@ public final class Lang {
         " с",
         "Вы",
         "Т",
+        "Native 40 FPS (без FR/DLSS)",
     };
 
     static final String[] EN_ = {
@@ -878,6 +879,7 @@ public final class Lang {
         " s",
         "You",
         "T",
+        "Native 40 FPS (no FR/DLSS)",
     };
 
     static final String[] FR_ = {
@@ -1313,6 +1315,7 @@ public final class Lang {
         " s",
         "You",
         "T",
+        "Native 40 FPS (sans FR/DLSS)",
     };
 
     static final String[] DE_ = {
@@ -1748,6 +1751,7 @@ public final class Lang {
         " s",
         "You",
         "T",
+        "Native 40 FPS (ohne FR/DLSS)",
     };
 
     static final String[] JA_ = {
@@ -2183,6 +2187,7 @@ public final class Lang {
         " s",
         "You",
         "T",
+        "Native 40 FPS (FR/DLSSなし)",
     };
 
     static final String[] VI_ = {
@@ -2618,6 +2623,7 @@ public final class Lang {
         " s",
         "You",
         "T",
+        "Native 40 FPS (không FR/DLSS)",
     };
 
     static Hashtable exact;

@@ -1,4 +1,5 @@
 #include "Game.h"
+#include "GlesRenderer.h"
 
 /*
  * GameUi.cpp -- меню, настройки, HUD и двумерная отрисовка CGame.
@@ -34,14 +35,15 @@ const TInt KKeyClear = 0x109;
 const TInt KKeyLeftSoft = 0x10A;
 
 static const TInt KMapRenderWidth[5] = { 320, 280, 240, 200, 160 };
-static const TInt KNfrTarget[7] = { 0, 10, 15, 20, 25, 30, 40 };
+static const TInt KNfrTarget[6] = { 0, 10, 15, 20, 25, 30 };
 static const TInt KOptTabs[5] = { EMenuGraphics, EMenuControls, EMenuBinds, EMenuSound, EMenuLanguage };
 static const TInt KOptTabNames[5] = { 392, 277, 345, 412, 419 };
 static const TInt KOptTabShort[5] = { 392, 417, 397, 412, 419 };
 static const TInt KModeNames[3] = { 321, 340, 394 };
 static const TInt KCrossNames[5] = { 361, 362, 410, 385, 360 };
 static const TInt KDifficultyNames[4] = { 386, 363, 364, 367 };
-static const TInt KGfxNames[4] = { 253, 328, 336, 237 };
+static const TInt KGfxNames[4] = { 253, 328, 336, 237 }; /* mode 4 appended after lang regen */
+static const TInt KGfxNative40 = 432;
 static const TInt KCrossSizeIndices[3] = { 409, 365, 359 };
 static const TInt KRadioNames[21] = {
     184, 222, 93, 160, 314, 69, 73, 271, 134, 54, 306, 94,
@@ -584,13 +586,18 @@ void AppendDiffName(TDes& aDestination, TInt aDifficulty, TInt aLanguage = KLang
 
 void AppendGfxName(TDes& aDestination, TInt aGfx, TInt aLanguage = KLanguageRussian)
     {
-    aGfx = Clamp(aGfx, 0, 3);
+    aGfx = Clamp(aGfx, 0, 4);
+    if (aGfx == 4)
+        {
+        AppendLocal(aDestination, KGfxNative40, aLanguage);
+        return;
+        }
     AppendLocal(aDestination, KGfxNames[aGfx], aLanguage);
     }
 
 void AppendNfrName(TDes& aDestination, TInt aNfr, TInt aLanguage = KLanguageRussian)
     {
-    aNfr = Clamp(aNfr, 0, 6);
+    aNfr = Clamp(aNfr, 0, 5);
     if (aNfr == 0) AppendLocal(aDestination, 421, aLanguage);
     else
         {
@@ -870,8 +877,7 @@ void BuildMenuItems(CGame& aGame)
 
     case EMenuGraphics:
         AppendAscii(line, "Render: ");
-        if (aGame.iRenderMode == 0) AppendAscii(line, "Auto");
-        else if (aGame.iRenderMode == 1) AppendAscii(line, aGame.iGpuAvailable ? "GPU (3D)" : "GPU (n/a)");
+        if (aGame.GlesActive()) AppendAscii(line, "GPU + CPU (GLES)");
         else AppendAscii(line, "CPU");
         AddMenuItem(line, ETrue); line.Zero();
         AppendAscii(line, "Mod: ");
@@ -1442,8 +1448,8 @@ void SaveUiSettingsL(CGame& aGame)
     data[k++] = (TUint8)(aGame.iFriendlyFire ? 1 : 0);
     data[k++] = (TUint8)(aGame.iFpsCap20 ? 1 : 0);
     data[k++] = (TUint8)(aGame.iPcMouse ? 1 : 0);
-    data[k++] = (TUint8)Clamp(aGame.iGfx, 0, 3);
-    data[k++] = (TUint8)Clamp(aGame.iNokiaFrameRate, 0, 6);
+    data[k++] = (TUint8)Clamp(aGame.iGfx, 0, 4);
+    data[k++] = (TUint8)Clamp(aGame.iNokiaFrameRate, 0, 5);
     data[k++] = (TUint8)Clamp(aGame.iOrientation, 0, 1);
     data[k++] = (TUint8)(aGame.iVoiceOn ? 1 : 0);
     data[k++] = (TUint8)Clamp(aGame.iVoiceVolume, 10, 100);
@@ -1862,8 +1868,17 @@ void ApplyQuality(CGame& aGame, TInt aQuality)
 
 void ApplyGfxMode(CGame& aGame, TInt aGfx)
     {
-    aGame.iGfx = Clamp(aGfx, 0, 3);
+    aGame.iGfx = Clamp(aGfx, 0, 4);
     aGame.iGfxSetting = aGame.iGfx;
+    if (aGame.iGfx == 4)
+        {
+        /* Native 40 FPS: honest full-resolution rendering, no Nokia FR / DLSS. */
+        aGame.iNokiaFrameRate = 0;
+        aGame.iGeneratedValid = EFalse;
+        aGame.iRenderSkip = 0;
+        aGame.SetLevel(0);   /* no render-resolution upscaling; Native 40 saves work inside the renderer */
+        return;
+        }
     aGame.ApplyGfx();
     }
 
@@ -2355,18 +2370,21 @@ TBool CGame::ChangeOption(TInt aDirection)
                 if (m < 0) m = 2;
                 }
             iRenderMode = m;
+            ApplyGfx();
             return ETrue;
             }
         case 1:
             CycleMod(aDirection);
             return ETrue;
-        case 2: ApplyGfxMode(*this, (iGfx + 4 + aDirection) % 4); return ETrue;
+        case 2: ApplyGfxMode(*this, (iGfx + 4 + aDirection) % 5); return ETrue;
         case 3:
+            if (iGfx == 4) return ETrue;   /* Native 40 FPS keeps full resolution */
             if (iNokiaFrameRate > 0) return ETrue;
             ApplyQuality(*this, (iQuality + 4 + aDirection) % 4);
             return ETrue;
         case 4:
-            iNokiaFrameRate = (iNokiaFrameRate + 7 + aDirection) % 7;
+            if (iGfx == 4) { iNokiaFrameRate = 0; iGeneratedValid = EFalse; return ETrue; }   /* no FR/DLSS in Native 40 FPS */
+            iNokiaFrameRate = (iNokiaFrameRate + 6 + aDirection) % 6;
             iGeneratedValid = EFalse;
             if (iNokiaFrameRate == 0) ApplyQuality(*this, iQuality);
             return ETrue;
@@ -2957,6 +2975,12 @@ void WeaponItemName(char* aDestination, TInt aWeapon)
 void DrawStaticModel(CGame& aGame, const char* aName, TReal32 aX, TReal32 aY,
                      TReal32 aZ, TReal32 aYaw)
     {
+    if (aGame.iGfx == 4)
+        {
+        const TReal32 deltaX = aX - aGame.iRenderer.iEyeX;
+        const TReal32 deltaY = aY - aGame.iRenderer.iEyeY;
+        if (deltaX * deltaX + deltaY * deltaY > 900.0f * 900.0f) return;
+        }
     CModel* model = aGame.iAssets.Model(aName);
     if (!model || !aGame.iAssets.iMap) return;
     CModel::EntityMatrix(aX, aY, aZ, aYaw, gEntityMatrix);
@@ -3586,6 +3610,9 @@ void CGame::DrawHud()
     CopyViewExtras(gExtra);
     CRenderer& renderer = iRenderer;
     if (iState != EStatePlay || !renderer.iFrameBuffer) return;
+    /* GPU finished walls/models/textures; CPU copies the frame and draws HUD. */
+    if (GlesActive() && iGles)
+        iGles->Blit(renderer.iFrameBuffer, renderer.iWidth, renderer.iHeight);
     TInt viewIndex = iMyIndex;
     TBool spectating = viewIndex < 0 || viewIndex >= iPlayerCount || !iPlayers[viewIndex].iAlive;
     if (spectating) viewIndex = iSpectatorIndex;
@@ -3804,7 +3831,7 @@ void CGame::DrawHud()
 
 void CGame::DrawWorldEffects()
     {
-    if (iGfx <= 0) return;
+    if (iGfx <= 0 || iGfx == 4) return;   /* Native 40 FPS: no extra particles/effects */
     for (TInt i = 0; i < KMaxEffects; i++)
         {
         const TEffect& effect = iEffects[i];
@@ -3864,6 +3891,8 @@ void CGame::DrawPlayers(const TPlayer& aViewer)
         if (!player.iAlive && iTime - player.iDeathTime > 15.0f) continue;
         const TReal32 deltaX = player.iX - iRenderer.iEyeX;
         const TReal32 deltaY = player.iY - iRenderer.iEyeY;
+        if (iGfx == 4 && deltaX * deltaX + deltaY * deltaY > 900.0f * 900.0f)
+            continue;   /* Native 40 FPS reduced draw distance */
         if (threeD)
             {
             if (deltaX * deltaX + deltaY * deltaY < 20.0f * 20.0f) continue;
@@ -3879,7 +3908,7 @@ void CGame::DrawPlayers(const TPlayer& aViewer)
         if (iBombPlanted) CopyAscii(itemName, 64, "w_c4");
         else CopyAscii(itemName, 64, "w_backpack");
         if (threeD) DrawStaticModel(*this, itemName, iBombX, iBombY, iBombZ + 1.0f, 0.0f);
-        if (iBombPlanted && ((TInt)(iTime * 4.0f) & 1) == 0)
+        if (iBombPlanted && iGfx != 4 && ((TInt)(iTime * 4.0f) & 1) == 0)
             DrawBlob(iRenderer, iBombX, iBombY, iBombZ + 6.0f, 1.5f, 0xFF2020u, 256);
         }
     if (iMode == 3 && iTermCircleActive)
@@ -3911,7 +3940,7 @@ void CGame::DrawPlayers(const TPlayer& aViewer)
         if (threeD)
             DrawStaticModel(*this, itemName, grenade.iX, grenade.iY, grenade.iZ - 3.0f,
                             iTime * 540.0f + i * 77.0f);
-        else
+        else if (iGfx != 4)
             {
             TUint32 color = 0x506080u;
             if (grenade.iType == 25) color = 0x405030u;

@@ -207,6 +207,12 @@ def parse_args(argv):
     parser.add_argument('--source', action='append', metavar='ПУТЬ',
                         help='источник ассетов для import_assets.py (можно несколько раз)')
     parser.add_argument('--pkg', metavar='ПУТЬ', default=DEFAULT_PKG, help='шаблон PKG-файла')
+    parser.add_argument('--group', metavar='ПУТЬ', default='',
+                        help='каталог bld.inf; имя под src/symbian (например fp1) или абсолютный путь')
+    parser.add_argument('--compile-only', action='store_true',
+                        help='только скомпилировать EXE/RSC; не вызывать makesis/signsis')
+    parser.add_argument('--reuse-assets', action='store_true',
+                        help='не повторно импортировать assets; использовать уже подготовленный data/cs16')
     parser.add_argument('--cert', metavar='ПУТЬ', default=DEFAULT_CERT, help='PEM/DER сертификат')
     parser.add_argument('--key', metavar='ПУТЬ', default=DEFAULT_KEY, help='PEM ключ подписи')
     parser.add_argument('--bldmake', metavar='ПУТЬ', help='полный путь к bldmake')
@@ -229,7 +235,11 @@ def main(argv=None):
 
     say('[symbian] Шаг 1: импорт ресурсов в ' + assets)
     try:
-        count = import_assets.import_assets(args.source, assets)
+        if args.reuse_assets:
+            say('[symbian] Reuse already prepared assets: ' + assets)
+            count = 1 if os.path.isdir(assets) else 0
+        else:
+            count = import_assets.import_assets(args.source, assets)
     except Exception as exc:
         say('[symbian] ОШИБКА импорта ресурсов: %s' % exc)
         say('[symbian] Нативный пакет не собран; обычная сборка продолжается.')
@@ -247,17 +257,27 @@ def main(argv=None):
     say('[symbian] SDK: ' + sdk)
 
     tools = {}
+    required_tools = ['bldmake', 'makesis', 'signsis']
+    if args.compile_only:
+        required_tools = ['bldmake']
     for name in ('bldmake', 'abld', 'makesis', 'signsis'):
         tools[name] = find_tool(name, sdk, getattr(args, name))
+    for name in required_tools:
         if not tools[name]:
             say('[symbian] Не найден %s из S60 SDK. Укажите его полный путь через --%s.'
                 % (name, name))
             say('[symbian] Нативный пакет не собран; обычная сборка продолжается.')
             return 0
+    # S60 3rd FP1 does not ship ABLD.BAT in Epoc32\tools.  bldmake
+    # generates per-project ABLD.BAT; use that when no SDK-wide abld exists.
 
     try:
-        certificate, key = prepare_certificate(args.cert, args.key, output)
-        resolved_pkg = make_resolved_pkg(args.pkg, output, assets, sdk)
+        if args.compile_only:
+            certificate = key = None
+            resolved_pkg = None
+        else:
+            certificate, key = prepare_certificate(args.cert, args.key, output)
+            resolved_pkg = make_resolved_pkg(args.pkg, output, assets, sdk)
 
         epoc = epoc_dir(sdk)
         env = dict(os.environ)
@@ -273,24 +293,57 @@ def main(argv=None):
             if os.path.isdir(_d):
                 _path_parts.append(_d)
         for _extra in (r'C:\Program Files (x86)\CSL Arm Toolchain\bin',
-                       r'C:\Program Files\CSL Arm Toolchain\bin'):
+                       r'C:\Program Files\CSL Arm Toolchain\bin',
+                       r'C:\Perl\bin'):
             if os.path.isdir(_extra):
                 _path_parts.append(_extra)
+        if os.path.isdir(r'C:\Perl\lib'):
+            env['PERLLIB'] = r'C:\Perl\lib'
+            env['PERL5LIB'] = r'C:\Perl\lib'
         _old_parts = [x for x in env.get('PATH', '').split(os.pathsep) if x]
         _skip = ('common files' + os.sep + 'symbian').lower()
         _path_parts += [x for x in _old_parts if _skip not in x.lower().replace('/', os.sep)]
         env['PATH'] = os.pathsep.join(_path_parts)
         env['PYTHONIOENCODING'] = 'utf-8'
 
-        say('[symbian] Шаг 2: bldmake + abld (GCCE, urel)')
-        execute([tools['bldmake'], 'bldfiles'], GROUP, env)
-        _drive, _rest = os.path.splitdrive(os.path.abspath(GROUP))
-        bldinf = '\\' + _rest.strip('\\/').replace('/', '\\') + '\\'
-        execute([tools['abld'], bldinf] + list(args.abld_args), GROUP, env)
+        if args.group:
+            if os.path.isabs(args.group):
+                group = os.path.abspath(os.path.expanduser(args.group))
+            elif os.path.sep in args.group or '/' in args.group or '\\' in args.group:
+                group = os.path.abspath(os.path.expanduser(args.group))
+            else:
+                group = os.path.join(SYMBIAN, args.group)
+        else:
+            group = GROUP
+        if not os.path.isfile(os.path.join(group, 'bld.inf')):
+            raise RuntimeError('нет bld.inf в каталоге ' + group)
 
+        say('[symbian] Шаг 2: bldmake + abld (GCCE, urel; ' + os.path.basename(group) + ')')
+        execute([tools['bldmake'], 'bldfiles'], group, env)
+        _drive, _rest = os.path.splitdrive(os.path.abspath(group))
+        bldinf = '\\' + _rest.strip('\\/').replace('/', '\\') + '\\'
         built_exe = os.path.join(epoc, 'release', 'gcce', 'urel', TARGET + '.exe')
+        if os.path.isfile(built_exe):
+            os.remove(built_exe)   # never mistake a stale exe for a successful rebuild
+        if tools['abld']:
+            abld_command = [tools['abld'], bldinf] + list(args.abld_args)
+        else:
+            # FP1 SDK has abld.pl, not ABLD.BAT.  The generated ABLD.BAT swallows
+            # make's exit code, so call abld.pl with Perl to detect real failures.
+            perl = r'C:\Perl\bin\perl.exe'
+            if not os.path.isfile(perl):
+                perl = shutil.which('perl')
+            abld_pl = os.path.join(epoc, 'tools', 'abld.pl')
+            if not perl or not os.path.isfile(abld_pl):
+                raise RuntimeError('нет Perl или abld.pl; не удалось проверить ошибки сборки')
+            abld_command = [perl, abld_pl, bldinf] + list(args.abld_args)
+        execute(abld_command, group, env)
+
         if not os.path.isfile(built_exe):
             raise RuntimeError('abld не создал ' + built_exe)
+        if args.compile_only:
+            say('[symbian] Compile-only ready: ' + built_exe)
+            return 0
 
         say('[symbian] Шаг 3: makesis + signsis')
         sis = os.path.join(output, 'CS16_E52.sis')

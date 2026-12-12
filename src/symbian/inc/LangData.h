@@ -2,7 +2,7 @@
 #ifndef LANGDATA_H
 #define LANGDATA_H
 #include <e32std.h>
-static const TInt KLangCount = 432;
+static const TInt KLangCount = 433;
 
 static const TText* const KRussianText[] = {
     (const TText*)L"Щёлкните мышью в окне, чтобы управлять обзором (Esc — пауза)",
@@ -437,6 +437,7 @@ static const TText* const KRussianText[] = {
     (const TText*)L" с",
     (const TText*)L"Вы",
     (const TText*)L"Т",
+    (const TText*)L"Native 40 FPS (без FR/DLSS)",
 };
 
 static const TText* const KEnglishText[] = {
@@ -872,6 +873,7 @@ static const TText* const KEnglishText[] = {
     (const TText*)L" s",
     (const TText*)L"You",
     (const TText*)L"T",
+    (const TText*)L"Native 40 FPS (no FR/DLSS)",
 };
 
 static const TText* const KFrenchText[] = {
@@ -1307,6 +1309,7 @@ static const TText* const KFrenchText[] = {
     (const TText*)L" s",
     (const TText*)L"You",
     (const TText*)L"T",
+    (const TText*)L"Native 40 FPS (sans FR/DLSS)",
 };
 
 static const TText* const KGermanText[] = {
@@ -1742,6 +1745,7 @@ static const TText* const KGermanText[] = {
     (const TText*)L" s",
     (const TText*)L"You",
     (const TText*)L"T",
+    (const TText*)L"Native 40 FPS (ohne FR/DLSS)",
 };
 
 static const TText* const KJapaneseText[] = {
@@ -2177,6 +2181,7 @@ static const TText* const KJapaneseText[] = {
     (const TText*)L" s",
     (const TText*)L"You",
     (const TText*)L"T",
+    (const TText*)L"Native 40 FPS (FR/DLSSなし)",
 };
 
 static const TText* const KVietnameseText[] = {
@@ -2612,6 +2617,7 @@ static const TText* const KVietnameseText[] = {
     (const TText*)L" s",
     (const TText*)L"You",
     (const TText*)L"T",
+    (const TText*)L"Native 40 FPS (không FR/DLSS)",
 };
 
 #endif // LANGDATA_H

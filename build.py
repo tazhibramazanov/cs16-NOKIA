@@ -9,7 +9,7 @@ CS 1.6 — Nokia E52 Edition: сборка одной командой.
 Всё, чего не хватает (numpy, Pillow, Java, компилятор, ProGuard, библиотеки телефона), скачивается само.
 Готовые файлы появятся на рабочем столе в папке «КС 1.6 НОКИЯ»: CS16_E52.sisx, CS16_E52.jar (+ .jad), CS16_E52_PC.exe.
 """
-import glob, os, shutil, subprocess, sys, time, urllib.request, zipfile
+import fnmatch, glob, os, shutil, subprocess, sys, time, urllib.request, zipfile
 
 ROOT = os.path.dirname(os.path.abspath(__file__))
 CACHE = os.path.join(ROOT, '_cache')
@@ -22,6 +22,14 @@ EXE = '.exe' if WIN else ''
 VERSION = '1.4.0'
 MAPS = ['de_dust2', 'de_dust', 'de_train', 'de_inferno', 'de_nuke', 'de_aztec', 'de_cbble', 'cs_italy', 'cs_office', 'cs_assault', 'cs_mansion']
 REAL_SDK_ROOT = r'C:\S60\devices\S60_3rd_FP2_SDK_v1.1'
+FP1_SDK_CANDIDATES = [
+    r'C:\S60\devices\S60_3rd_FP1',
+    r'C:\S60\devices\S60_3rd_FP1_SDK',
+    r'C:\S60\devices\S60_3rd_FP1_SDK_v1.0',
+    r'C:\S60\devices\S60_3rd_FP1_SDK_v1.1',
+    r'C:\Symbian\9.2\S60_3rd_FP1',
+    r'C:\Symbian\9.1\S60_3rd',
+]
 
 MAVENS = ['https://repo1.maven.org/maven2/',                        # Maven Central and its mirrors, tried in order
           'https://maven-central.storage-download.googleapis.com/maven2/',
@@ -458,6 +466,52 @@ def build_pc(jdk):
         for f in resources(): zf.write(f, os.path.basename(f))
 
 
+def find_fp1_sdk():
+    """S60 3rd Edition MR/FP1 SDK for Symbian 9.1/9.2 (ARMv5/GCCE)."""
+    extra = []
+    devices = r'C:\S60\devices'
+    if os.path.isdir(devices):
+        try:
+            extra = [os.path.join(devices, n) for n in os.listdir(devices) if 'FP1' in n.upper()]
+        except OSError:
+            extra = []
+    for candidate in FP1_SDK_CANDIDATES + extra:
+        root = os.path.abspath(os.path.expanduser(candidate))
+        if os.path.isdir(os.path.join(root, 'epoc32')) or os.path.isdir(os.path.join(root, 'Epoc32')):
+            return root
+    return None
+
+
+def shared_symbian_assets():
+    ascii_root = r'C:\CS16_NOKIA_SRC\build\symbian\data\cs16'
+    if os.path.isdir(r'C:\CS16_NOKIA_SRC\src\symbian'):
+        return ascii_root
+    return os.path.join(BUILD, 'symbian', 'data', 'cs16')
+
+
+def epoc32_dir(sdk):
+    for name in ('epoc32', 'Epoc32'):
+        path = os.path.join(sdk, name)
+        if os.path.isdir(path):
+            return path
+    return os.path.join(sdk, 'epoc32')
+
+
+def package_release_zip(out_dir):
+    """Rebuild CS16_E52_RELEASE.zip from the finished release folder + docs."""
+    dest = os.path.join(desktop(), 'CS16_E52_RELEASE.zip')
+    if os.path.exists(dest):
+        os.remove(dest)
+    with zipfile.ZipFile(dest, 'w', zipfile.ZIP_DEFLATED, compresslevel=9) as zf:
+        zipdir(zf, out_dir)
+        for doc in ('LICENSE', 'README.md', 'README_RU.md'):
+            src = os.path.join(ROOT, doc)
+            if os.path.isfile(src) and doc not in zf.namelist():
+                zf.write(src, doc)
+    say('  Release ZIP: ' + dest + ' (%.1f MB)' % (os.path.getsize(dest) / 1048576))
+    return dest
+
+
 # sounds the game must have: menu clicks, shots, steps, hits, radio
 KEY_SOUNDS = ('ui_buttonclick', 'ui_buttonrollover', 'weapons_ak47_1', 'weapons_m4a1_unsil_1', 'weapons_glock18_2', 'weapons_usp_unsil_1',
               'weapons_deagle_1', 'weapons_awp1', 'weapons_knife_slash1', 'weapons_clipin1', 'weapons_c4_plant', 'player_pl_step1',
@@ -508,9 +562,24 @@ def export_github():
         shutil.rmtree(dest)
     os.makedirs(dest, exist_ok=True)
     exclude_dirs = {'build', '_cache', '__pycache__', '.git', '.vscode', '.idea', 'node_modules'}
-    exclude_ext = {'.sisx', '.jar', '.exe', '.apk', '.o', '.obj', '.a', '.lib', '.class', '.pyd'}
+    exclude_ext = {
+        '.sisx', '.sis', '.jar', '.exe', '.apk', '.o', '.obj', '.a', '.lib', '.class', '.pyd',
+        '.pem', '.der', '.key', '.p12', '.pfx', '.crt', '.dll', '.so', '.dylib', '.zip',
+    }
+
+    def prohibited_name(f):
+        low = f.lower()
+        return low == 'build.bat' or fnmatch.fnmatch(low, 'patch_term*.py') or f.endswith('.bak') or f.startswith('~$')
+
+    def prohibited_file(path, name=None):
+        name = name if name is not None else os.path.basename(path)
+        if prohibited_name(name):
+            return True
+        _, ext = os.path.splitext(name.lower())
+        return ext in exclude_ext
+
     for name in os.listdir(ROOT):
-        if name in exclude_dirs:
+        if name in exclude_dirs or prohibited_name(name):
             continue
         srcp = os.path.join(ROOT, name)
         dstp = os.path.join(dest, name)
@@ -521,30 +590,23 @@ def export_github():
                     fp = os.path.join(d, f)
                     if os.path.isdir(fp) and f in exclude_dirs:
                         out.append(f)
-                    elif os.path.isfile(fp):
-                        _, ext = os.path.splitext(f.lower())
-                        if ext in exclude_ext:
-                            out.append(f)
-                        # skip common temp files
-                        if f.endswith('.bak') or f.startswith('~$'):
-                            out.append(f)
+                    elif os.path.isfile(fp) and prohibited_file(fp, f):
+                        out.append(f)
+                    elif prohibited_name(f):
+                        out.append(f)
                 return out
             try:
                 shutil.copytree(srcp, dstp, ignore=ignore_func)
             except Exception as e:
                 say('skip ' + name + ': ' + str(e))
         else:
-            _, ext = os.path.splitext(name.lower())
-            if ext in exclude_ext or name.endswith('.bak'):
+            if prohibited_file(srcp, name):
                 continue
             try:
                 shutil.copy2(srcp, dstp)
-            except Exception as e:
+            except Exception:
                 pass
-    stub = os.path.join(ROOT, 'launcher', 'stub.exe')
-    if os.path.isfile(stub):
-        os.makedirs(os.path.join(dest, 'launcher'), exist_ok=True)
-        shutil.copy2(stub, os.path.join(dest, 'launcher', 'stub.exe'))
+    # No launcher/stub.exe restoration: GitHub export must remain binary-free.
     say('Exported clean repo to: ' + dest)
     if WIN:
         try:
@@ -608,8 +670,42 @@ def main():
                     break
     except Exception as e:
         say('  Fallback SISX check failed: %s' % e)
+    # Universal *native* Symbian C++ package for early S60 3rd Edition.
+    # CS16_E52.sisx above is FP2; this package is FP1/MR when that SDK exists,
+    # while still carrying SIS targets for Symbian 9.1 + FP1 + FP2.
     say()
-    say('  Building universal Java-only SISX for S60 3rd FP1/FP2...')
+    fp1_sdk = find_fp1_sdk()
+    fp1_built = False
+    if fp1_sdk:
+        say('  Building FP1 native Symbian C++ (ARMv5/GCCE): ' + fp1_sdk)
+        fp1_output = os.path.join(BUILD, 'symbian_fp1')
+        os.makedirs(fp1_output, exist_ok=True)
+        assets = shared_symbian_assets()
+        if not os.path.isdir(assets):
+            say('  FP1: shared assets not ready; skipping FP1 native rebuild')
+        else:
+            cmd = [sys.executable, os.path.join(ROOT, 'src', 'symbian', 'tools', 'build_symbian.py'),
+                   '--sdk', fp1_sdk, '--output', fp1_output, '--assets-dir', assets,
+                   '--group', 'fp1', '--compile-only', '--reuse-assets']
+            try:
+                run(cmd, env=dict(os.environ, PYTHONIOENCODING='utf-8'))
+                fp1_exe = os.path.join(epoc32_dir(fp1_sdk), 'release', 'gcce', 'urel', 'cs16e52.exe')
+                fp1_built = os.path.isfile(fp1_exe)
+                if not fp1_built:
+                    say('  FP1 native compile did not produce ' + fp1_exe + '; packaging available native FP2 payload instead')
+            except (Exception, SystemExit) as e:
+                say('  FP1 native build failed: %s' % e)
+                say('  Universal sisx will contain the FP2 native payload if available; FP1 SDK/API compatibility is not verified.')
+    else:
+        say('  S60 3rd FP1 SDK not found.')
+        say('  Required SDK: Nokia Symbian S60 3rd Edition FP1 SDK (S60_3rd_FP1), ARMv5/GCCE.')
+        say('  Install/copy it to C:\\S60\\devices\\S60_3rd_FP1 (Symbian 9.1 MR + FP1; FP2-only APIs excluded).')
+        say('  Optional download URL: sdk_url_fp1.txt + start.bat [1].')
+
+    say('  Building universal NATIVE Symbian C++ SISX (no Java wrapper): CS16_E52_UNIVERSAL.sisx')
+    say('  Targets: 0x101F7961 S60 3rd | 0x102032BE FP1 | 0x102752AE FP2')
+    if not fp1_built:
+        say('  NOTE: FP1 SDK was not used; native payload is FP2 when available. Early Symbian 9.1/9.2 is not verified.')
     run([sys.executable, os.path.join('tools', 'build_sis_universal.py')], quiet=True)
     step(7, 'Done')
     OUT = os.path.join(desktop(), OUT_NAME)
@@ -629,6 +725,14 @@ def main():
     elif os.path.isfile(os.path.join(BUILD, 'CS16_PC.jar')):
         shutil.copy(os.path.join(BUILD, 'CS16_PC.jar'), os.path.join(OUT, 'CS16_PC.jar'))
     os.makedirs(os.path.join(OUT, 'mods'), exist_ok=True)
+    mods_readme = os.path.join(OUT, 'mods', 'README.txt')
+    if not os.path.isfile(mods_readme):
+        project_mods_readme = os.path.join(ROOT, 'mods', 'README.txt')
+        if os.path.isfile(project_mods_readme):
+            shutil.copy(project_mods_readme, mods_readme)
+        else:
+            with open(mods_readme, 'w', encoding='utf-8') as f:
+                f.write('Drop mod folders/files here. See the project README for supported mod files.\\n')
     say()
     say('  ' + '=' * 60)
     say('  Build complete! Release folder: ' + OUT)
@@ -639,6 +743,8 @@ def main():
             say('    %-18s %6.1f MB' % (name, os.path.getsize(pth) / 1048576))
         else:
             say('    %-18s (dir)' % name)
+    say()
+    package_release_zip(OUT)
     say()
     if WIN:
         try:

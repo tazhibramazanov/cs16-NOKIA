@@ -21,6 +21,8 @@ const TInt KMaxAlphaFaces = 512;
 const TInt KMaxClipVerts = 64;
 const TInt KMaxMeshVerts = 512;
 
+class CGlesRenderer;   /* optional PowerVR / OpenGL ES 1.1 back end */
+
 class CRenderer
     {
 public:
@@ -77,6 +79,7 @@ public:
     TUint16* iFrameBuffer;
     TInt* iZBuffer;
     CMap* iMap;
+    CGlesRenderer* iGles;   /* non-NULL only when GPU + CPU hybrid mode is active */
 
     TReal32 iEyeX, iEyeY, iEyeZ, iYaw, iPitch;
     TReal32 iForwardX, iForwardY, iForwardZ;
@@ -98,6 +101,7 @@ public:
     TBool iBilinear;
     TBool iFlatSky;
     TReal32 iMipScale;
+    TReal32 iDrawDistance;   /* 0 = unlimited; Native 40 FPS uses 900 */
 
     TReal32 iProjectedX, iProjectedY, iProjectedZ;
 

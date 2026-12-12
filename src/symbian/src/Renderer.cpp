@@ -13,6 +13,7 @@
  */
 
 #include "Renderer.h"
+#include "GlesRenderer.h"
 #include <e32std.h>
 
 namespace
@@ -99,6 +100,7 @@ CRenderer::CRenderer(TInt aWidth, TInt aHeight, TUint16* aFrameBuffer)
       iFrameBuffer(aFrameBuffer),
       iZBuffer(NULL),
       iMap(NULL),
+      iGles(NULL),
       iEyeX(0), iEyeY(0), iEyeZ(0), iYaw(0), iPitch(0),
       iForwardX(0), iForwardY(0), iForwardZ(0),
       iRightX(0), iRightY(0), iRightZ(0),
@@ -107,6 +109,7 @@ CRenderer::CRenderer(TInt aWidth, TInt aHeight, TUint16* aFrameBuffer)
       iStatFaces(0), iStatSpans(0), iStatPixels(0), iStatTriangles(0),
       iFullBright(EFalse), iMipBias(0), iStepShift(4),
       iBilinear(EFalse), iFlatSky(EFalse), iMipScale(1.0f),
+      iDrawDistance(0.0f),
       iProjectedX(0), iProjectedY(0), iProjectedZ(0),
       iFrame(1), iVisFrame(0), iViewLeaf(-2),
       iLeafVis(NULL), iNodeVis(NULL), iFaceFrame(NULL), iVertexFrame(NULL),
@@ -177,6 +180,7 @@ CRenderer::~CRenderer()
 void CRenderer::SetMap(CMap* aMap)
     {
     iMap = aMap;
+    if (iGles) iGles->SetMap(aMap);
 
     delete[] iLeafVis;
     delete[] iNodeVis;
@@ -318,6 +322,12 @@ void CRenderer::SetCamera(TReal32 aX, TReal32 aY, TReal32 aZ,
 
 void CRenderer::RenderWorld()
     {
+    if (iGles && iGles->IsReady())
+        {
+        iGles->BeginFrame(*this);
+        iGles->RenderWorld(*this);
+        return;
+        }
     iFrame++;
     iCovered = 0;
     iStatFaces = 0;
@@ -487,6 +497,7 @@ void CRenderer::Walk(TInt aNode, TInt aClip)
 
 void CRenderer::RenderWorldAlpha()
     {
+    if (iGles && iGles->IsReady()) return;   /* masked faces are not GPU-batched yet */
     for (TInt i = 0; i < iAlphaCount; i++)
         DrawFace(iAlphaFaces[i], 0, 0, 0, 2);
     }
@@ -494,6 +505,11 @@ void CRenderer::RenderWorldAlpha()
 void CRenderer::RenderBrushModel(TInt aModel, TReal32 aOffsetX, TReal32 aOffsetY,
                                  TReal32 aOffsetZ, TBool aMasked)
     {
+    if (iGles && iGles->IsReady())
+        {
+        iGles->RenderBrushModel(*this, aModel, aOffsetX, aOffsetY, aOffsetZ);
+        return;
+        }
     TInt firstFace = iMap->mFirstFace[aModel];
     TInt faceCount = iMap->mNumFaces[aModel];
 
@@ -578,6 +594,10 @@ void CRenderer::DrawFace(TInt aFace, TReal32 aOffsetX, TReal32 aOffsetY,
     count = ClipPlane(count, 2); if (count < 3) return;
     count = ClipPlane(count, 3); if (count < 3) return;
     count = ClipPlane(count, 4); if (count < 3) return;
+    if (iDrawDistance > 0.0f)
+        {
+        count = ClipPlane(count, 5); if (count < 3) return;   /* Native 40 FPS reduced draw distance */
+        }
 
     TInt rowMinimum = iHeight;
     TInt rowMaximum = -1;
@@ -711,6 +731,8 @@ TReal32 CRenderer::PlaneDistance(TInt aPlane, TReal32 aX, TReal32 aY, TReal32 aZ
         case 1:  return aX * iXScale + aZ * iCenterX + 0.01f;
         case 2:  return -aX * iXScale + aZ * (iWidth - iCenterX) + 0.01f;
         case 3:  return -aY * iYScale + aZ * iCenterY + 0.01f;
+        case 4:  return aY * iYScale + aZ * (iHeight - iCenterY) + 0.01f;
+        case 5:  return iDrawDistance - aZ;   /* far-plane clip, preserves partial faces */
         default: return aY * iYScale + aZ * (iHeight - iCenterY) + 0.01f;
         }
     }
@@ -1408,6 +1430,11 @@ void CRenderer::DrawMesh(const TModelMesh& aMesh, const TReal32* aMatrix, TInt a
 void CRenderer::DrawMesh(const TModelMesh& aMesh, const TReal32* aMatrix, TInt aBaseLevel,
                          TBool aMirror, TBool aByNormals)
     {
+    if (iGles && iGles->IsReady())
+        {
+        iGles->DrawMesh(*this, aMesh, aMatrix, aBaseLevel, aMirror, aByNormals);
+        return;
+        }
     if (!aMatrix || aMesh.iVertexCount > KMaxMeshVerts ||
         aMesh.iNormalCount > KMaxMeshVerts) return;
 

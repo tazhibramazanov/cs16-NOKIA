@@ -223,7 +223,7 @@ public:
 
     /* Публичные настройки для меню и рендера. */
     TInt iQuality;          /* 0 auto, 1 high, 2 medium, 3 low */
-    TInt iGfx;              /* 0..3 as in Game.gfx */
+    TInt iGfx;              /* 0..4 as in Game.gfx; 4 = Native 40 FPS, no FR/DLSS */
     TInt iRenderLevel;      /* 0..4 -> LW[] */
     TInt iFpsCap20;
     TInt iGfxSetting;
@@ -248,6 +248,7 @@ public:
     TBool iRadar;
     TInt iRenderMode;       /* 0=auto,1=gpu,2=cpu */
     TBool iGpuAvailable;
+    class CGlesRenderer* iGles;   /* dynamic libGLES_CM back end; NULL = CPU only */
     TBool iFirstRunDone;
     TBool iVoiceOn;
     TInt iVoiceVolume;
@@ -349,6 +350,7 @@ public:
     void LoadSettings();
     void SaveSettings();
     void ApplyGfx();
+    TBool GlesActive() const;   /* true only when GPU+CPU hybrid is usable and selected */
     void SetLevel(TInt aLevel);
     void ApplyGamma();
     void CycleMod(TInt aDirection);

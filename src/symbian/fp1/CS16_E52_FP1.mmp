@@ -1,0 +1,62 @@
+/*
+ * CS16_E52_FP1.mmp -- S60 3rd Edition (MR) / FP1, Symbian 9.1/9.2.
+ * Native Symbian C++; no Java wrapper.  Build GCCE urel for ARMv5.
+ *
+ * Build from this directory after EPOCROOT points at the FP1 SDK:
+ *   bldmake bldfiles
+ *   abld build gcce urel
+ */
+TARGET          cs16e52.exe
+TARGETTYPE      exe
+UID             0x100039CE 0xA0003C51
+
+CAPABILITY      LocalServices NetworkServices ReadUserData WriteUserData UserEnvironment
+
+SYSTEMINCLUDE   \epoc32\include
+/* FP1 Open C; FP2-only stdapis not required. */
+SYSTEMINCLUDE   \epoc32\include\libc
+USERINCLUDE     ..\inc
+
+SOURCEPATH      ..\src
+SOURCE          Engine.cpp
+SOURCE          GlesRenderer.cpp
+SOURCE          Assets.cpp
+SOURCE          Renderer.cpp
+SOURCE          Game.cpp
+SOURCE          GameUi.cpp
+SOURCE          Audio.cpp
+SOURCE          Network.cpp
+SOURCE          App.cpp
+
+START RESOURCE  ..\data\cs16e52.rss
+HEADER
+TARGET          cs16e52.rsc
+TARGETPATH      \resource\apps
+END
+
+START RESOURCE  ..\data\cs16e52_reg.rss
+TARGET          cs16e52_reg.rsc
+TARGETPATH      \private\10003a3f\apps
+END
+
+/* S60 3rd FP1 libraries only.  Do not link FP2-only imports. */
+LIBRARY         euser.lib
+LIBRARY         apparc.lib
+LIBRARY         cone.lib
+LIBRARY         eikcore.lib
+LIBRARY         avkon.lib
+LIBRARY         eikctl.lib
+LIBRARY         fbscli.lib
+LIBRARY         ws32.lib
+LIBRARY         gdi.lib
+LIBRARY         mediaclientaudiostream.lib
+LIBRARY         esock.lib
+LIBRARY         efsrv.lib
+LIBRARY         insock.lib
+LIBRARY         mediaclientaudioinputstream.lib
+LIBRARY         estlib.lib
+LIBRARY         bafl.lib
+LIBRARY         charconv.lib
+LIBRARY         ecom.lib
+
+OPTION GCCE     -O3 -march=armv5te -fno-rtti

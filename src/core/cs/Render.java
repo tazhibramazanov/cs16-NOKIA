@@ -47,6 +47,8 @@ public final class Render {
     public int stepShift = 4;
     public boolean bilinear, flatSky;
     public float mipScale = 1f;
+    /** reduced draw distance in world units; 0 = unlimited. Native 40 FPS uses 900. */
+    public float drawDistance;
     private int skyFlat;
 
     public Render(int w, int h, int[] fbuf) {
@@ -254,6 +256,7 @@ public final class Render {
         n = clipPlane(n, 2); if (n < 3) return;
         n = clipPlane(n, 3); if (n < 3) return;
         n = clipPlane(n, 4); if (n < 3) return;
+        if (drawDistance > 0f) { n = clipPlane(n, 5); if (n < 3) return; }   /* Native 40 FPS reduced draw distance */
         // project
         int ymin = H, ymax = -1;
         for (int i = 0; i < n; i++) {
@@ -330,6 +333,8 @@ public final class Render {
             case 1: return x * xscale + z * cx + 0.01f;
             case 2: return -x * xscale + z * (W - cx) + 0.01f;
             case 3: return -y * yscale + z * cy + 0.01f;
+            case 4: return y * yscale + z * (H - cy) + 0.01f;
+            case 5: return drawDistance - z;   /* far-plane clip, preserves partial faces */
             default: return y * yscale + z * (H - cy) + 0.01f;
         }
     }

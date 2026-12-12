@@ -433,6 +433,7 @@ RU = [
     ' с',
     'Вы',
     'Т',
+    'Native 40 FPS (без FR/DLSS)',
 ]
 
 EN = [
@@ -868,6 +869,7 @@ EN = [
     ' s',
     'You',
     'T',
+    'Native 40 FPS (no FR/DLSS)',
 ]
 
 FR = [
@@ -1303,6 +1305,7 @@ FR = [
     ' s',
     'You',
     'T',
+    'Native 40 FPS (sans FR/DLSS)',
 ]
 
 DE = [
@@ -1738,6 +1741,7 @@ DE = [
     ' s',
     'You',
     'T',
+    'Native 40 FPS (ohne FR/DLSS)',
 ]
 
 JA = [
@@ -2173,6 +2177,7 @@ JA = [
     ' s',
     'You',
     'T',
+    'Native 40 FPS (FR/DLSSなし)',
 ]
 
 VI = [
@@ -2608,5 +2613,6 @@ VI = [
     ' s',
     'You',
     'T',
+    'Native 40 FPS (không FR/DLSS)',
 ]
 

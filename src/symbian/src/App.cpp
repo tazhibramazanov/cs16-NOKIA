@@ -318,9 +318,17 @@ void CGameControl::RequestNextFrame()
 void CGameControl::SetupFrameRate()
     {
     if (!iGame) return;
-    static const TInt KNokiaFrameRates[] = { 0, 10, 15, 20, 25, 30, 40 };
+    if (iGame->iGfx == 4)
+        {
+        /* Native 40 FPS: 40 real rendered frames, no generated frames.
+           Frame period is exactly 25 ms; no lower 16 ms timer clamp. */
+        iGame->iNokiaFrameRate = 0;
+        iFrameIntervalUs = 25000;
+        return;
+        }
+    static const TInt KNokiaFrameRates[] = { 0, 10, 15, 20, 25, 30 };
     TInt hertz = 0;
-    if (iGame->iNokiaFrameRate > 0 && iGame->iNokiaFrameRate <= 6)
+    if (iGame->iNokiaFrameRate > 0 && iGame->iNokiaFrameRate <= 5)
         hertz = KNokiaFrameRates[iGame->iNokiaFrameRate];
     if (hertz <= 0)
         hertz = iGame->FpsCap20() ? 20 : 30;

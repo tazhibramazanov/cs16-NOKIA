@@ -41,9 +41,12 @@ The finished files appear **on your desktop in the folder "КС 1.6 НОКИЯ"*
 
 | File | What it is |
 |---|---|
-| `CS16_E52.sisx` | installer for Nokia — copy it to the phone and open it |
-| `CS16_E52.jar` | alternative file for the phone |
+| `CS16_E52.sisx` | native Symbian C++ installer for S60 3rd FP2 (E52, E72, ...) |
+| `CS16_E52_UNIVERSAL.sisx` | universal native Symbian C++ for S60 3rd / FP1 / FP2; no Java wrapper |
+| `CS16_E52.jar` | separate pure-Java fallback for MIDP 2.0 / CLDC 1.1 button phones |
+| `CS16_E52.jad` | Java descriptor for `CS16_E52.jar` |
 | `CS16_E52_PC.exe` | PC version — a single file with Java inside |
+| `CS16_E52_RELEASE.zip` | complete release archive; `mods/README.txt` included |
 
 **You need the CS 1.6 folder with the `cstrike` and `valve` subfolders.** In Steam it is `...\steamapps\common\Half-Life`. It can be anywhere — the builder finds it by itself. You can also give the path manually: drag the folder onto `start.bat`.
 
@@ -70,7 +73,8 @@ Copy `CS16_E52.sisx` to the phone (USB, Bluetooth or a memory card) and open it.
   - walkie-talkie voice chat: hold the key and talk (up to 6 seconds), release — the others hear you. On Nokia it's the green call key, on PC — `K`.
 - **Two languages: English and Russian** (Settings → Language). The game starts in English
 - Menus in the style of the original CS 1.6, graphics: Minimum / Medium / High / Maximum
-- **Nokia FR and DLSS** — frame generation and dynamic resolution for weak phones; targets 10/15/20/25/30/40 FPS, weak phones automatically switch to the 40 FPS target
+- **Nokia FR and DLSS** — frame generation and dynamic resolution for weak phones (targets 10/15/20/25/30 FPS)
+- **Native 40 FPS (no FR/DLSS)** — honest **40 real rendered frames per second**, no Nokia FR frame generation, no DLSS/upscaling. Selecting it turns Nokia FR/DLSS `0` / OFF and uses a **25 ms** frame period. Weak CPUs are helped inside rendering, not by fake frames: coarser texture steps, simplified/flat sky, reduced draw distance (~900), fewer effects; full rendered resolution is used. The same mode exists in C++ Symbian and Java.
 - Portrait (240×320) and landscape screens on the phone, every key can be remapped
 - PC version: keyboard and mouse, a single `.exe` with built-in Java
 
@@ -115,17 +119,55 @@ multi-device build for button phones. Proprietary Nokia SDKs are
 not bundled; if you have a licensed portable copy, put its URL in
 `sdk_url.txt` next to `start.bat` and option [1] will download and unpack it.
 
-A native Symbian C++ binary is built for S60 3rd FP2. For FP1 button phones
-use the universal Java-only `.sisx` (0x102032BE + 0x102752AE) or the plain
-`.jar` + `.jad`.
+A native Symbian C++ binary is built for S60 3rd FP2. `CS16_E52_UNIVERSAL.sisx`
+is also **native Symbian C++** (no Java wrapper) and lists all three button-phone
+S60 3rd targets:
+
+- `0x101F7961` — S60 3rd Edition, Symbian 9.1 (N73, N93)
+- `0x102032BE` — S60 3rd FP1, Symbian 9.2 (N95, N95 8GB, N82, N81, 6120c, 5320, E90)
+- `0x102752AE` — S60 3rd FP2, Symbian 9.3 (E52, E72, C5)
+
+The universal package contains `cs16e52.exe`, `cs16e52.rsc`,
+`cs16e52_reg.rsc`, and `data\cs16\*`. Early Symbian 9.1/9.2 support needs a
+real **Nokia S60 3rd Edition MR/FP1 SDK (`S60_3rd_FP1`), ARMv5/GCCE** in
+`C:\S60\devices\S60_3rd_FP1`, not merely an FP2 SDK. `start.bat` checks
+`sdk_url_fp1.txt` for an optional licensed download URL. Ready FP1 build files:
+`src/symbian/fp1/bld.inf`, `CS16_E52_FP1.mmp`, `CS16_E52_UNIVERSAL.pkg`.
+
+### Hybrid GPU + CPU renderer (universal FP1 build)
+
+The universal native build can use **OpenGL ES 1.1 / PowerVR MBX** on phones such
+as the N95, N95 8GB, N82 and N93. `libGLES_CM.dll` is loaded dynamically at
+runtime (`RLibrary`), and an EGL pbuffer context is created. There is **no static
+GLES DLL import**, so a phone without the library still starts normally.
+
+- GPU: BSP world geometry, brush-model walls, model meshes and their textures.
+- CPU: game logic, physics, hitboxes, bots, audio, particles, HUD and DSA blit.
+- If the DLL is missing or EGL/GLES initialization fails, the game automatically
+  uses the fast software CPU renderer (N73, 6120c, E52 and similar).
+- Graphics settings show the active path: `Render: GPU + CPU (GLES)` or
+  `Render: CPU`. Auto mode selects GLES only when initialization succeeds.
+
+The hybrid renderer is compiled into both native builds; FP1 is where GLES is
+expected to be active. No rendered frame is faked or generated.
+
+### Native 40 FPS in both native builds and the Java version
+
+`Native 40 FPS (no FR/DLSS)` is compiled into `CS16_E52.sisx` (FP2),
+`CS16_E52_UNIVERSAL.sisx` (FP1) and `CS16_E52.jar`. It sets a 25 ms frame
+period, disables Nokia FR and DLSS, avoids frame generation and render-resolution
+upscaling, and keeps 40 real rendered frames. FP2/E52-class builds keep high
+draw distance (~1600) for maximum visibility; FP1/weak-CPU builds reduce it to
+~900 only when needed.
+
+Plain `CS16_E52.jar` + `CS16_E52.jad` (MIDP 2.0 / CLDC 1.1) are separate pure
+Java fallbacks. They are not embedded inside `CS16_E52_UNIVERSAL.sisx`.
 
 
 ## Performance on weak phones
 
-Frame-rate targets are 10/15/20/25/30/40 FPS (Nokia FR and DLSS). If the
-measured real frame rate stays below 12 FPS, the game automatically switches
-on the 40 FPS target: frame generation is used to reach 40 FPS, the resolution
-is no longer lowered below what is needed for ~20 FPS real frames, texture
-stepping is coarser and distant models are culled. The automatic economy mode
-(stepped texture filtering, flat sky, no frame generation) remains only as a
-fallback when a lower target was explicitly selected.
+Frame-rate targets are 10/15/20/25/30 FPS (Nokia FR and DLSS). If the
+measured real frame rate stays below 12 FPS, the game switches to an
+automatic economy mode: frame generation is turned off, the resolution is
+no longer lowered, texture stepping is coarser and distant models are
+culled. This keeps the picture readable instead of making it blurry.

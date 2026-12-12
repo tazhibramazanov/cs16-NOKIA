@@ -74,9 +74,10 @@ public final class PCMain extends Sys implements KeyListener, MouseListener, Mou
             }
             if (captured && (game.state != 2 || game.wantsDigits() && !isOverlayMenu())) release();
             present();
-            long target = 1000000000L / (game.fpsCap20 ? 20 : 60);
-            // "как на E52" + Nokia FR: real frames keep the phone pace, generated frames cost about as much as on the phone
-            if (game.nfr > 0 && game.lastGenerated) target = 10000000L;
+            long target = game.gfx == 4 ? 25000000L : 1000000000L / (game.fpsCap20 ? 20 : 60);
+            // Native 40 FPS paces at 25 ms per real frame. Nokia FR is inactive in this mode.
+            // Otherwise "как на E52" + Nokia FR: real frames keep the phone pace, generated frames cost about as much as on the phone
+            if (game.gfx != 4 && game.nfr > 0 && game.lastGenerated) target = 10000000L;
             long spent = System.nanoTime() - now;
             if (spent < target) Thread.sleep((target - spent) / 1000000L);
         }

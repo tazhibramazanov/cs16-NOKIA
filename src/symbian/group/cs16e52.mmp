@@ -19,6 +19,7 @@ USERINCLUDE     ..\inc
 
 SOURCEPATH      ..\src
 SOURCE          Engine.cpp
+SOURCE          GlesRenderer.cpp
 SOURCE          Assets.cpp
 SOURCE          Renderer.cpp
 SOURCE          Game.cpp
@@ -59,4 +60,4 @@ LIBRARY         charconv.lib
 LIBRARY         ecom.lib
 
 /* RTTI РІС‹РєР»СЋС‡РµРЅ; C++-РёСЃРєР»СЋС‡РµРЅРёСЏ РЅСѓР¶РЅС‹ РјР°РєСЂРѕСЃР°Рј TRAP РёР· SDK (Р·Р°РіСЂСѓР·РєР° С„Р°Р№Р»РѕРІ/Р°СѓРґРёРѕ). */
-OPTION GCCE     -O3 -mcpu=arm1136j-s -fno-rtti
+OPTION GCCE     -O3 -mcpu=arm1136j-s -fno-rtti -DCS16_FAST_600MHZ

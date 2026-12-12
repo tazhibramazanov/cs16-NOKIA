@@ -1,0 +1,11 @@
+;
+; S60 3rd Edition FP1 (Symbian 9.2) native build configuration.
+; Requires S60 3rd Edition SDK MR / FP1 + GCCE ARMv5, NOT only FP2.
+;
+PRJ_PLATFORMS
+GCCE
+
+PRJ_EXPORTS
+
+PRJ_MMPFILES
+CS16_E52_FP1.mmp
